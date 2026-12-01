@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 
 from app.api.deps import (
     CurrentUserDep,
@@ -12,7 +13,7 @@ from app.api.deps import (
     TokenStoreDep,
     require_same_origin,
 )
-from app.core.errors import ApiError, success_body
+from app.core.errors import ApiError, error_body, request_id_of, success_body
 from app.infra.config import get_settings
 from app.infra.redis import check_rate_limit
 from app.modules.auth.schemas import (
@@ -131,7 +132,21 @@ async def logout(
     token_store: TokenStoreDep,
 ) -> JSONResponse:
     """撤销 refresh token 并清除 Cookie；未登录调用也返回 200。"""
-    await AuthService(session, token_store).logout(request.cookies.get(REFRESH_COOKIE_NAME))
+    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    try:
+        await AuthService(session, token_store).logout(refresh_token)
+    except RedisError:
+        # Redis 不可用时仍要清除浏览器 Cookie，避免用户停留在带失效凭据的状态。
+        response = JSONResponse(
+            status_code=503,
+            content=error_body(
+                503,
+                "服务暂不可用",
+                request_id=request_id_of(request),
+            ),
+        )
+        _clear_refresh_cookie(response)
+        return response
     response = JSONResponse(status_code=200, content=success_body(None, "已退出登录"))
     _clear_refresh_cookie(response)
     return response

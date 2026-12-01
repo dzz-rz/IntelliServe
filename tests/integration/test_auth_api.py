@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.infra.db import get_session
 from app.main import app
 from app.modules.auth.repository import TokenStore
+from app.modules.auth.service import AuthService
 from app.modules.orders.seed import seed_demo_data
 
 pytestmark = pytest.mark.integration
@@ -70,7 +71,9 @@ async def auth_env(migrated_database: str, redis_container: object) -> AsyncIter
             yield session
 
     app.dependency_overrides[get_session] = override_session
-    transport = httpx.ASGITransport(app=app)
+    # Starlette 的 ServerErrorMiddleware 在发送 500 响应后仍会重抛异常；关闭 raise_app_exceptions
+    # 才能在测试里断言统一 500 响应体。
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         yield AuthEnv(client=client, clock=clock)
 
@@ -216,6 +219,8 @@ async def test_refresh_within_grace_allows_concurrent_refresh(auth_env: AuthEnv)
 
     assert concurrent.status_code == 200
     assert concurrent.json()["code"] == 200
+    # 宽限期内并发刷新返回与首次轮换相同的 token，确保一个 family 只有一个活动令牌。
+    assert concurrent.cookies["refresh_token"] == first.cookies["refresh_token"]
 
 
 async def test_logout_is_idempotent_and_revokes_refresh_token(auth_env: AuthEnv) -> None:
@@ -276,3 +281,97 @@ async def test_refresh_and_logout_reject_cross_origin(auth_env: AuthEnv) -> None
     assert cross_origin_logout.status_code == 403
     assert missing_origin.status_code == 403
     assert cross_origin_refresh.json()["message"] == "来源校验失败"
+
+
+async def test_unknown_route_returns_unified_envelope(auth_env: AuthEnv) -> None:
+    """未匹配路由返回统一 404 响应体与 X-Request-ID。"""
+    response = await auth_env.client.get("/api/v1/does-not-exist")
+
+    assert response.status_code == 404
+    body = response.json()
+    assert body["code"] == 404
+    assert body["message"] == "资源不存在"
+    assert response.headers["X-Request-ID"] == body["request_id"]
+
+
+async def test_method_not_allowed_returns_unified_envelope(auth_env: AuthEnv) -> None:
+    """方法不允许返回统一 405 响应体。"""
+    response = await auth_env.client.get("/api/v1/auth/login")
+
+    assert response.status_code == 405
+    assert response.json()["code"] == 405
+
+
+async def test_unhandled_error_returns_500_envelope(
+    auth_env: AuthEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """未预期异常返回统一 500 响应体，且不泄露内部细节。"""
+
+    async def boom(self: AuthService, username: str, password: str) -> object:
+        raise RuntimeError("boom-internal-detail")
+
+    monkeypatch.setattr(AuthService, "login", boom)
+
+    response = await _login(auth_env)
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["code"] == 500
+    assert body["message"] == "服务端内部错误"
+    assert "boom-internal-detail" not in response.text
+    assert response.headers["X-Request-ID"] == body["request_id"]
+
+
+async def test_redis_unavailable_returns_503_envelope(auth_env: AuthEnv) -> None:
+    """Redis 不可用时登录返回统一 503 响应体。"""
+    dead_redis = Redis.from_url(
+        "redis://127.0.0.1:1/0",
+        socket_connect_timeout=0.2,
+        socket_timeout=0.2,
+    )
+    live_redis, live_store = app.state.redis, app.state.token_store
+    app.state.redis = dead_redis
+    try:
+        response = await _login(auth_env)
+    finally:
+        app.state.redis, app.state.token_store = live_redis, live_store
+        await dead_redis.aclose()
+
+    assert response.status_code == 503
+    assert response.json()["code"] == 503
+    assert response.json()["message"] == "服务暂不可用"
+
+
+async def test_logout_clears_cookie_when_redis_unavailable(auth_env: AuthEnv) -> None:
+    """Redis 不可用时登出仍返回 503 并清除 refresh Cookie。"""
+    login = await _login(auth_env)
+    refresh_token = login.cookies["refresh_token"]
+    dead_redis = Redis.from_url(
+        "redis://127.0.0.1:1/0",
+        socket_connect_timeout=0.2,
+        socket_timeout=0.2,
+    )
+    live_redis, live_store = app.state.redis, app.state.token_store
+    app.state.redis = dead_redis
+    app.state.token_store = TokenStore(dead_redis)
+    auth_env.client.cookies.set("refresh_token", refresh_token)
+    try:
+        response = await auth_env.client.post("/api/v1/auth/logout", headers=SAME_ORIGIN)
+    finally:
+        app.state.redis, app.state.token_store = live_redis, live_store
+        await dead_redis.aclose()
+
+    assert response.status_code == 503
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+
+
+async def test_client_request_id_is_passed_through(auth_env: AuthEnv) -> None:
+    """客户端提供合法 X-Request-ID 时，响应体与响应头复用同一值。"""
+    response = await auth_env.client.get(
+        "/api/v1/auth/me",
+        headers={"X-Request-ID": "req_client_12345"},
+    )
+
+    assert response.status_code == 401
+    assert response.headers["X-Request-ID"] == "req_client_12345"
+    assert response.json()["request_id"] == "req_client_12345"

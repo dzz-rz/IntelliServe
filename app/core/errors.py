@@ -1,9 +1,11 @@
-"""统一 API 响应封装、业务异常与请求 ID 中间件。"""
+"""统一 API 响应封装、业务异常、异常处理器与请求 ID 中间件。"""
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
+from collections.abc import Mapping
 from contextvars import ContextVar
 from typing import Any
 
@@ -11,7 +13,10 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_LOGGER = logging.getLogger(__name__)
 
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{7,63}")
 _request_id_ctx: ContextVar[str] = ContextVar("request_id", default="")
@@ -19,6 +24,16 @@ _request_id_ctx: ContextVar[str] = ContextVar("request_id", default="")
 _FIELD_LABELS = {
     "username": "用户名",
     "password": "密码",
+}
+
+_HTTP_MESSAGES = {
+    400: "请求参数不合法",
+    401: "未认证",
+    403: "无权限访问",
+    404: "资源不存在",
+    405: "请求方法不允许",
+    413: "请求体过大",
+    415: "不支持的媒体类型",
 }
 
 
@@ -54,13 +69,21 @@ def current_request_id() -> str:
     return _request_id_ctx.get() or generate_request_id()
 
 
-def success_body(data: Any, message: str = "成功") -> dict[str, Any]:
+def request_id_of(request: Request) -> str:
+    """优先读取中间件写入请求 scope 的 request_id。"""
+    state = request.scope.get("state") or {}
+    return str(state.get("request_id") or current_request_id())
+
+
+def success_body(
+    data: Any, message: str = "成功", *, request_id: str | None = None
+) -> dict[str, Any]:
     """构造统一成功响应体。"""
     return {
         "code": 200,
         "message": message,
         "data": data,
-        "request_id": current_request_id(),
+        "request_id": request_id or current_request_id(),
     }
 
 
@@ -70,12 +93,13 @@ def error_body(
     *,
     errors: list[dict[str, str]] | None = None,
     context: dict[str, Any] | None = None,
+    request_id: str | None = None,
 ) -> dict[str, Any]:
     """构造统一失败响应体。"""
     body: dict[str, Any] = {
         "code": status_code,
         "message": message,
-        "request_id": current_request_id(),
+        "request_id": request_id or current_request_id(),
     }
     if errors is not None:
         body["errors"] = errors
@@ -97,20 +121,42 @@ def _validation_message(field: str, error: dict[str, Any]) -> str:
     return str(error.get("msg", "参数不合法"))
 
 
+def _error_response(
+    request: Request,
+    status_code: int,
+    message: str,
+    *,
+    errors: list[dict[str, str]] | None = None,
+    context: dict[str, Any] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    """构造统一失败响应并同步写入 X-Request-ID。"""
+    request_id = request_id_of(request)
+    response = JSONResponse(
+        status_code=status_code,
+        content=error_body(
+            status_code,
+            message,
+            errors=errors,
+            context=context,
+            request_id=request_id,
+        ),
+        headers=headers,
+    )
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     """把 ApiError 转换为统一失败响应，并保留 WWW-Authenticate 等响应头。"""
-    response = JSONResponse(
-        status_code=exc.status_code,
-        content=error_body(
-            exc.status_code,
-            exc.message,
-            errors=exc.errors,
-            context=exc.context,
-        ),
+    return _error_response(
+        request,
+        exc.status_code,
+        exc.message,
+        errors=exc.errors,
+        context=exc.context,
         headers=exc.headers,
     )
-    response.headers["X-Request-ID"] = current_request_id()
-    return response
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -120,12 +166,28 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         location = [str(part) for part in error.get("loc", ()) if part != "body"]
         field = ".".join(location) or "body"
         errors.append({"field": field, "message": _validation_message(field, error)})
-    response = JSONResponse(
-        status_code=400,
-        content=error_body(400, "请求参数不合法", errors=errors),
+    return _error_response(request, 400, "请求参数不合法", errors=errors)
+
+
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """把 Starlette HTTP 异常（404/405 等）转换为统一失败响应。"""
+    message = _HTTP_MESSAGES.get(exc.status_code, str(exc.detail))
+    return _error_response(request, exc.status_code, message, headers=exc.headers)
+
+
+async def service_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
+    """把 Redis / 数据库连接失败映射为统一 503 响应。"""
+    return _error_response(request, 503, "服务暂不可用")
+
+
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """把未预期异常转换为统一 500 响应，记录日志但不向客户端泄露细节。"""
+    _LOGGER.exception(
+        "未处理的服务器异常: %s",
+        type(exc).__name__,
+        extra={"request_id": request_id_of(request)},
     )
-    response.headers["X-Request-ID"] = current_request_id()
-    return response
+    return _error_response(request, 500, "服务端内部错误")
 
 
 class RequestIdMiddleware:

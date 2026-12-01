@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -49,6 +52,21 @@ def _jwt_secret() -> bytes:
     if len(secret) < MIN_JWT_SECRET_BYTES:
         raise RuntimeError("JWT_SECRET 至少需要 32 字节")
     return secret
+
+
+def validate_jwt_secret() -> None:
+    """启动时校验 JWT 密钥长度，配置不合法时快速失败。"""
+    _jwt_secret()
+
+
+def derive_refresh_token(parent_token: str) -> str:
+    """基于服务端密钥确定性地派生下一代 refresh token（明文不落库）。"""
+    digest = hmac.new(
+        _jwt_secret(),
+        f"refresh:{parent_token}".encode(),
+        hashlib.sha256,
+    ).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
 def _invalid_token() -> ApiError:

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError
 from app.infra.config import get_settings
 from app.modules.auth.models import AppUser
+from app.modules.auth.security import derive_refresh_token
 
 DEFAULT_REPLAY_GRACE_SECONDS = 30
 
@@ -122,20 +123,23 @@ class TokenStore:
             await self._redis.delete(self._record_key(digest))
             raise self._invalid_refresh()
 
+        # 子 token 由父 token 确定性派生：并发刷新得到同一个新 token，
+        # 既满足 30 秒宽限期「返回同一新 token」，又保证一个 family 只有一个活动令牌。
+        child_plain = derive_refresh_token(plain_token)
+
         if record.rotated_at is not None:
             if now - record.rotated_at > self._replay_grace_seconds:
                 await self.revoke_family(record.family_id)
                 raise self._invalid_refresh()
-            new_plain = secrets.token_urlsafe(48)
-            await self._issue(new_plain, record.user_id, record.family_id)
-            return new_plain, record.user_id
+            if await self._load(child_plain) is None:
+                raise self._invalid_refresh()
+            return child_plain, record.user_id
 
-        new_plain = secrets.token_urlsafe(48)
-        await self._issue(new_plain, record.user_id, record.family_id)
+        await self._issue(child_plain, record.user_id, record.family_id)
         key = self._record_key(digest)
         await self._redis.hset(key, mapping={"rotated_at": repr(now)})  # type: ignore[misc]
         await self._redis.expireat(key, int(record.expires_at))
-        return new_plain, record.user_id
+        return child_plain, record.user_id
 
     async def revoke(self, plain_token: str) -> None:
         """撤销单个 refresh token；不存在时保持幂等。"""

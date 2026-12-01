@@ -66,3 +66,16 @@ def test_invalid_access_token_raises_401(token: str) -> None:
         decode_access_token(token)
 
     assert exc_info.value.status_code == 401
+
+
+def test_short_jwt_secret_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """JWT 密钥不足 32 字节时拒绝签发令牌。"""
+    from app.modules.auth import security
+
+    class _ShortSettings:
+        jwt_secret = "too-short"
+
+    monkeypatch.setattr(security, "get_settings", lambda: _ShortSettings())
+
+    with pytest.raises(RuntimeError):
+        security.create_access_token("U10001", 1, ttl_seconds=60)
