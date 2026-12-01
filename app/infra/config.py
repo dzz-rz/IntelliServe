@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     refresh_token_ttl_seconds: int = 604800
     cookie_secure: bool = False
     sse_ticket_ttl_seconds: int = 60
+    # 允许的前端来源，逗号分隔；用于 CORS 与 refresh/logout 来源校验。
+    cors_origins: str = "http://localhost:5173"
 
     auto_advance_ms: int = 5000
     task_confirm_ttl_seconds: int = 86400
