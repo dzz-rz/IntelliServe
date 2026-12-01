@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>售后助手 · 交互原型</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- ===== 登录页 ===== -->
+    <section class="login-view" id="login-view" hidden>
+      <div class="login-card">
+        <div class="login-brand">
+          <div class="avatar" aria-hidden="true">售</div>
+          <div>
+            <h1>售后助手</h1>
+            <p>演示环境 · 请登录</p>
+          </div>
+        </div>
+        <form class="login-form" id="login-form" autocomplete="off">
+          <label for="login-username">
+            用户名
+            <input id="login-username" name="username" type="text" placeholder="demo1" required>
+          </label>
+          <label for="login-password">
+            密码
+            <input id="login-password" name="password" type="password" placeholder="demo1234" required>
+          </label>
+          <p class="login-error" id="login-error" role="alert"></p>
+          <button class="btn-primary" type="submit">登录</button>
+        </form>
+        <div class="login-quick">
+          <span>演示账号（不开放注册）</span>
+          <button class="ghost-btn" type="button" data-fill-user="demo1">填入 demo1</button>
+          <button class="ghost-btn" type="button" data-fill-user="demo2">填入 demo2</button>
+        </div>
+        <p class="login-note">
+          demo1 可见订单 1001 / 1002 / 1003 / 1005 / 1010；demo2 可见 1004 / 1006 / 1007 / 1008 / 1009。
+          所有数据仅保存在当前浏览器。
+        </p>
+      </div>
+    </section>
+
+    <!-- ===== 会话工作区 ===== -->
+    <div class="workspace" id="workspace" hidden>
+      <!-- 左：会话列表 -->
+      <aside class="conv-sidebar" id="conv-sidebar">
+        <div class="conv-head">
+          <div class="avatar sm" aria-hidden="true">售</div>
+          <div class="who">
+            <h1>售后助手</h1>
+            <p id="current-user-name">—</p>
+          </div>
+        </div>
+        <button class="new-conv-btn" id="new-conv-btn" type="button">＋ 新建会话</button>
+        <div class="conv-list" id="conv-list"></div>
+        <button class="ghost-btn logout-btn" id="logout-btn" type="button">退出登录</button>
+      </aside>
+
+      <!-- 中：对话 -->
+      <main class="chat">
+        <header class="chat-header">
+          <button class="ghost-btn icon-only" id="conv-toggle" type="button">会话</button>
+          <div class="avatar" aria-hidden="true">售</div>
+          <div class="who">
+            <h1>售后助手</h1>
+            <p><span class="online-dot"></span>在线 · 演示模式 · <span id="chat-user-name">—</span></p>
+          </div>
+          <button class="ghost-btn" id="panel-toggle" type="button">演示面板</button>
+        </header>
+
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+
+        <form class="composer" id="composer" autocomplete="off">
+          <label class="sr-only" for="chat-input">输入消息</label>
+          <input id="chat-input" type="text" placeholder="说说你想退哪件商品，或输入订单号…">
+          <button type="submit" id="send-btn">发送</button>
+        </form>
+      </main>
+
+      <!-- 右：演示面板 -->
+      <aside class="sidebar" id="sidebar">
+        <div class="panel-tabs" role="tablist" aria-label="演示面板">
+          <button class="tab is-active" type="button" role="tab" aria-selected="true" data-tab="orders">
+            我的订单 <span class="tab-badge" id="order-badge">0</span>
+          </button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-tab="scenarios">
+            演示场景 <span class="tab-badge" id="scenario-badge">0</span>
+          </button>
+        </div>
+
+        <section class="tab-panel is-active" data-tab-panel="orders">
+          <p class="panel-hint">点一条订单，相当于顾客说「查一下订单 XXXX」；只显示当前账号的订单</p>
+          <div class="order-list" id="order-list"></div>
+        </section>
+
+        <section class="tab-panel" data-tab-panel="scenarios">
+          <p class="panel-hint" id="scenario-hint">对应需求文档第 10 节，只显示当前账号的场景</p>
+          <div class="scenario-list" id="scenario-list"></div>
+        </section>
+
+        <section class="panel panel-foot">
+          <div class="panel-head">
+            <h2>会话状态</h2>
+            <span class="muted">当前会话</span>
+          </div>
+          <div class="stat-row"><span>进行中任务</span><b id="active-count">0</b></div>
+          <div class="stat-row"><span>挂起任务</span><b id="task-count">0</b></div>
+          <div class="foot-actions">
+            <button class="ghost-btn" type="button" id="resume-quick">回到上一个问题</button>
+            <button class="ghost-btn danger" type="button" id="reset-btn">重置演示数据</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div class="modal-root" id="modal-root"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/scenarios.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

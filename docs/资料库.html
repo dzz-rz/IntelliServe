@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>智能客服项目 · 商品资料库（示例）</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 15mm 16mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimSun", sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.65;
+    color: #222;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .cover {
+    height: 257mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    page-break-after: always;
+  }
+  .cover .eyebrow {
+    color: #4b6bfb;
+    font-size: 11pt;
+    letter-spacing: 2px;
+    margin-bottom: 10mm;
+  }
+  .cover h1 {
+    font-size: 30pt;
+    line-height: 1.25;
+    margin: 0 0 6mm 0;
+    color: #111827;
+  }
+  .cover .subtitle {
+    font-size: 14pt;
+    color: #4b5563;
+    margin-bottom: 18mm;
+  }
+  .cover .meta {
+    border-left: 4px solid #4b6bfb;
+    padding-left: 6mm;
+    color: #374151;
+    font-size: 10.5pt;
+    line-height: 1.9;
+  }
+  .cover .badge {
+    display: inline-block;
+    margin-top: 16mm;
+    padding: 3mm 5mm;
+    background: #eef2ff;
+    color: #3730a3;
+    border-radius: 2mm;
+    font-size: 9.5pt;
+  }
+  h1, h2, h3, h4 { color: #111827; }
+  h2 {
+    font-size: 17pt;
+    margin: 0 0 5mm 0;
+    padding-bottom: 2.5mm;
+    border-bottom: 1.5px solid #dbe3ff;
+    page-break-before: always;
+    page-break-after: avoid;
+  }
+  h2.first { page-break-before: auto; }
+  h3 {
+    font-size: 13pt;
+    margin: 7mm 0 2.5mm 0;
+    padding-left: 3mm;
+    border-left: 3px solid #4b6bfb;
+    page-break-after: avoid;
+  }
+  h4 {
+    font-size: 11pt;
+    margin: 4mm 0 1.5mm 0;
+    color: #374151;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 2.5mm 0; }
+  ul, ol { margin: 0 0 3mm 0; padding-left: 6mm; }
+  li { margin-bottom: 1.2mm; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2.5mm 0 4mm 0;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #e5e7eb;
+    padding: 2mm 2.5mm;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f3f6ff; color: #1f2937; font-weight: 600; }
+  tr:nth-child(even) td { background: #fafbff; }
+  .note {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #4b6bfb;
+    padding: 3mm 4mm;
+    margin: 3mm 0 5mm 0;
+    font-size: 9.8pt;
+    color: #334155;
+    page-break-inside: avoid;
+  }
+  .warn {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 4px solid #f59e0b;
+    padding: 3mm 4mm;
+    margin: 3mm 0 5mm 0;
+    font-size: 9.8pt;
+    color: #78350f;
+    page-break-inside: avoid;
+  }
+  .toc {
+    columns: 2;
+    column-gap: 10mm;
+    font-size: 10pt;
+    line-height: 1.9;
+  }
+  .toc div { break-inside: avoid; }
+  .toc .l1 { font-weight: 600; color: #111827; margin-top: 2mm; }
+  .toc .l2 { padding-left: 5mm; color: #4b5563; }
+  .product-meta {
+    display: flex;
+    gap: 4mm;
+    align-items: center;
+    background: #f8faff;
+    border: 1px solid #e5eaff;
+    border-radius: 2mm;
+    padding: 2.5mm 3.5mm;
+    margin: 2mm 0 3mm 0;
+    font-size: 9.5pt;
+    color: #4b5563;
+    page-break-inside: avoid;
+  }
+  .product-meta b { color: #1f2937; }
+  .tag {
+    display: inline-block;
+    background: #eef2ff;
+    color: #3730a3;
+    border-radius: 1.5mm;
+    padding: 0.6mm 2mm;
+    font-size: 8.5pt;
+    margin-right: 1mm;
+  }
+  .kv { font-size: 9.8pt; }
+  .kv b { color: #374151; }
+  .faq-q { font-weight: 600; color: #1f2937; margin-top: 2.5mm; }
+  .faq-a { color: #4b5563; }
+  .footer-note {
+    margin-top: 8mm;
+    padding-top: 3mm;
+    border-top: 1px solid #e5e7eb;
+    color: #9ca3af;
+    font-size: 8.5pt;
+  }
+  .small { font-size: 9pt; color: #6b7280; }
+  .no-break { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="eyebrow">智能客服项目 · 知识语料</div>
+  <h1>商品资料库<br>（示例）</h1>
+  <div class="subtitle">用于 RAG 向量检索的描述性知识文档</div>
+  <div class="meta">
+    <div><b>文档版本：</b>v0.1</div>
+    <div><b>整理日期：</b>2026-12-01</div>
+    <div><b>文档类型：</b>product_knowledge</div>
+    <div><b>适用范围：</b>智能客服项目演示环境</div>
+  </div>
+  <div class="badge">模拟资料 · 商品、参数与政策均为演示示例，不代表真实商品或平台承诺</div>
+</section>
+
+<h2 class="first">文档说明</h2>
+
+<div class="warn">
+  <b>重要说明：</b>本文是演示用模拟资料，商品名称、型号、参数、服务政策均为示例，不对应真实商品或平台的正式承诺。价格、库存、可选颜色与尺码、订单状态、物流轨迹、个人售后进度等实时数据<strong>不在本文维护范围</strong>，以结构化商品库与订单系统为准。
+</div>
+
+<h3>这份文档做什么</h3>
+<p>本文用于承载商品相关的<strong>描述性知识</strong>，供智能客服在 RAG 向量检索后组织回答，覆盖：商品介绍、主要卖点、规格参数、材质与成分、尺码建议、使用与保养、适配建议、常见问题，以及配送、发票、退换货等通用服务政策。</p>
+
+<h3>这份文档不做什么</h3>
+<ul>
+  <li>不维护实时价格、实时库存、实时可选颜色/尺码；</li>
+  <li>不维护订单状态、物流轨迹、退款进度；</li>
+  <li>不替代售后资格规则与退款金额计算；</li>
+  <li>不对目录外商品作通用知识补答。</li>
+</ul>
+
+<h3>回答原则</h3>
+<ol>
+  <li>先定位商品，再按当前商品检索本文；跨商品检索结果不得混用。</li>
+  <li>硬数据（价格、库存、可选颜色/尺码）优先查结构化商品库。</li>
+  <li>描述性问题依据本文回答；检索不到或依据不足时明确说明，不编造。</li>
+  <li>涉及退换货资格、金额、时效时，以售后规则引擎和订单数据为准。</li>
+</ol>
+
+<h3>目录</h3>
+<div class="toc">
+  <div class="l1">1. 文档定位与使用边界</div>
+  <div class="l1">2. 商品索引</div>
+  <div class="l1">3. 商品资料</div>
+  <div class="l2">3.1 iPhone 18</div>
+  <div class="l2">3.2 iPhone 18 Pro</div>
+  <div class="l2">3.3 蓝色卫衣</div>
+  <div class="l2">3.4 灰色短裤</div>
+  <div class="l2">3.5 无线耳机</div>
+  <div class="l2">3.6 保温杯</div>
+  <div class="l2">3.7 运动鞋</div>
+  <div class="l2">3.8 双肩包</div>
+  <div class="l2">3.9 条纹衬衫</div>
+  <div class="l2">3.10 棒球帽</div>
+  <div class="l2">3.11 台灯</div>
+  <div class="l2">3.12 机械键盘</div>
+  <div class="l1">4. 通用服务政策</div>
+  <div class="l1">5. 常见问题</div>
+  <div class="l1">6. 入库与维护建议</div>
+</div>
+
+<h2>1. 文档定位与使用边界</h2>
+
+<table>
+  <tr><th style="width:28%">项目</th><th>说明</th></tr>
+  <tr><td>文档角色</td><td>描述性知识源，参与 RAG 检索与回答组织</td></tr>
+  <tr><td>不承担的角色</td><td>实时价格、库存、可选颜色/尺码的事实源；订单与售后状态的事实源</td></tr>
+  <tr><td>适用对象</td><td>已登录顾客，在会话页面中咨询商品信息</td></tr>
+  <tr><td>商品定位</td><td>由结构化商品库完成商品名匹配；本文按商品维度检索</td></tr>
+  <tr><td>更新方式</td><td>商品资料或服务政策变更时更新本文，并重建向量索引</td></tr>
+</table>
+
+<div class="note">
+  <b>与结构化数据的分工：</b>顾客问「有什么颜色」「有货吗」「多少钱」时，系统优先查结构化商品库；顾客问「适合什么场景」「材质怎么样」「怎么保养」「怎么使用」时，走本文的向量检索。两者冲突时，以结构化数据为准。
+</div>
+
+<h2>2. 商品索引</h2>
+
+<p>下表用于说明本文覆盖的商品范围。商品编号为资料库内部编号，后续可与结构化商品库的 SPU 编码建立映射。</p>
+
+<table>
+  <tr>
+    <th style="width:12%">编号</th>
+    <th style="width:20%">商品名称</th>
+    <th style="width:14%">品类</th>
+    <th style="width:30%">常见叫法</th>
+    <th>备注</th>
+  </tr>
+  <tr><td>P001</td><td>iPhone 18</td><td>手机 / 数码</td><td>苹果18、iPhone18、18</td><td>与 P002 同名多款，用于歧义澄清</td></tr>
+  <tr><td>P002</td><td>iPhone 18 Pro</td><td>手机 / 数码</td><td>苹果18 Pro、iPhone18 Pro、18 Pro</td><td>同系列多款，用于歧义澄清</td></tr>
+  <tr><td>P003</td><td>蓝色卫衣</td><td>服饰</td><td>卫衣、连帽卫衣、蓝色卫衣</td><td>现有演示订单商品</td></tr>
+  <tr><td>P004</td><td>灰色短裤</td><td>服饰</td><td>短裤、灰色短裤</td><td>现有演示订单商品</td></tr>
+  <tr><td>P005</td><td>无线耳机</td><td>数码配件</td><td>蓝牙耳机、无线耳机、耳机</td><td>现有演示订单商品</td></tr>
+  <tr><td>P006</td><td>保温杯</td><td>家居</td><td>杯子、保温杯、水杯</td><td>现有演示订单商品</td></tr>
+  <tr><td>P007</td><td>运动鞋</td><td>鞋靴</td><td>跑鞋、运动鞋、球鞋</td><td>现有演示订单商品</td></tr>
+  <tr><td>P008</td><td>双肩包</td><td>箱包</td><td>背包、双肩包、电脑包</td><td>现有演示订单商品</td></tr>
+  <tr><td>P009</td><td>条纹衬衫</td><td>服饰</td><td>衬衫、条纹衬衫</td><td>现有演示订单商品</td></tr>
+  <tr><td>P010</td><td>棒球帽</td><td>服饰</td><td>帽子、棒球帽、鸭舌帽</td><td>现有演示订单商品</td></tr>
+  <tr><td>P011</td><td>台灯</td><td>家居</td><td>灯、台灯、护眼灯</td><td>现有演示订单商品</td></tr>
+  <tr><td>P012</td><td>机械键盘</td><td>数码配件</td><td>键盘、机械键盘、青轴键盘</td><td>现有演示订单商品</td></tr>
+</table>
+
+<h2>3. 商品资料</h2>
+
+<h3>3.1 iPhone 18</h3>
+<div class="product-meta">
+  <span class="tag">P001</span>
+  <span><b>品类：</b>手机 / 数码</span>
+  <span><b>常见叫法：</b>苹果18、iPhone18、18</span>
+</div>
+<p><b>商品简介：</b>6.1 英寸全面屏智能手机，面向日常拍摄、社交、影音与移动办公。机身支持 IP68 防尘抗水，接口为 USB-C。</p>
+<h4>主要卖点</h4>
+<ul>
+  <li>OLED 全面屏，支持高亮度户外显示；</li>
+  <li>双摄系统，主摄 4800 万像素，支持夜景与 4K 视频；</li>
+  <li>全天候电池续航，支持有线与无线充电；</li>
+  <li>支持 MagSafe 磁吸配件与常见 Qi 无线充电器。</li>
+</ul>
+<h4>规格参数</h4>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>屏幕</td><td>6.1 英寸 OLED 全面屏</td></tr>
+  <tr><td>存储</td><td>128GB / 256GB / 512GB（具体以商品库为准）</td></tr>
+  <tr><td>后置摄像头</td><td>4800 万像素主摄 + 1200 万像素超广角</td></tr>
+  <tr><td>前置摄像头</td><td>1200 万像素</td></tr>
+  <tr><td>电池</td><td>视频播放最长约 22 小时（实验室数据，实际因使用而异）</td></tr>
+  <tr><td>接口</td><td>USB-C</td></tr>
+  <tr><td>防护</td><td>IP68 防尘抗水（不保证水下长期使用）</td></tr>
+  <tr><td>系统</td><td>iOS</td></tr>
+</table>
+<h4>颜色与外观</h4>
+<p>资料库描述的颜色包括黑色、白色、蓝色、粉色、绿色。实际可选颜色、配色库存与到货情况以结构化商品库为准。</p>
+<h4>使用与保养</h4>
+<ul>
+  <li>避免长时间高温暴晒或潮湿环境；</li>
+  <li>建议使用原装或认证充电器与数据线；</li>
+  <li>清洁时使用微湿的无绒软布，避免使用腐蚀性清洁剂；</li>
+  <li>进水后不要充电，先擦干并置于通风处，必要时联系售后检测。</li>
+</ul>
+<h4>常见问题</h4>
+<p class="faq-q">支持双卡吗？</p>
+<p class="faq-a">支持双 nano-SIM 或 nano-SIM + eSIM，具体以销售地区版本为准。</p>
+<p class="faq-q">防水吗？</p>
+<p class="faq-a">支持 IP68 防尘抗水，可应对日常泼溅，但不建议带入泳池、浴室或水下拍摄。</p>
+<p class="faq-q">包装里有充电器吗？</p>
+<p class="faq-a">包装内含手机与数据线，充电器需另行购买。</p>
+
+<h3>3.2 iPhone 18 Pro</h3>
+<div class="product-meta">
+  <span class="tag">P002</span>
+  <span><b>品类：</b>手机 / 数码</span>
+  <span><b>常见叫法：</b>苹果18 Pro、iPhone18 Pro、18 Pro</span>
+</div>
+<p><b>商品简介：</b>6.3 英寸专业级智能手机，面向影像创作、高性能游戏与重度移动办公。Pro 版本配备自适应刷新率屏幕、三摄系统、钛金属边框与最高 1TB 存储。</p>
+<h4>产品定位</h4>
+<p>Pro 版本面向影像创作、高性能游戏与重度移动办公，配备 6.3 英寸自适应刷新率屏幕、三摄系统、钛金属边框与最高 1TB 存储。</p>
+<h4>规格参数</h4>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>屏幕</td><td>6.3 英寸 OLED，ProMotion 自适应刷新率</td></tr>
+  <tr><td>存储</td><td>256GB / 512GB / 1TB（具体以商品库为准）</td></tr>
+  <tr><td>后置摄像头</td><td>三摄系统，含主摄、超广角与长焦</td></tr>
+  <tr><td>机身材质</td><td>钛金属边框</td></tr>
+  <tr><td>接口</td><td>USB-C</td></tr>
+  <tr><td>防护</td><td>IP68 防尘抗水</td></tr>
+</table>
+<h4>颜色与外观</h4>
+<p>资料库描述的颜色包括黑色钛金属、白色钛金属、蓝色钛金属、自然钛金属。实际可选颜色与库存以结构化商品库为准。</p>
+<h4>使用与保养</h4>
+<p>与 iPhone 18 基本相同：避免高温潮湿，使用认证充电器，清洁使用微湿无绒软布。钛金属边框在强光下可能呈现不同色泽，属于正常材质表现。</p>
+<h4>常见问题</h4>
+<p class="faq-q">iPhone 18 Pro 适合什么场景？</p>
+<p class="faq-a">适合影像创作、高性能游戏与重度移动办公；配备三摄系统、自适应刷新率屏幕、钛金属边框与最高 1TB 存储。</p>
+
+<h3>3.3 蓝色卫衣</h3>
+<div class="product-meta">
+  <span class="tag">P003</span>
+  <span><b>品类：</b>服饰</span>
+  <span><b>常见叫法：</b>卫衣、连帽卫衣、蓝色卫衣</span>
+</div>
+<p><b>商品简介：</b>宽松版型连帽卫衣，适合春秋日常通勤、校园与休闲穿着。内里抓绒，保暖性较好。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>材质</td><td>80% 棉、20% 聚酯纤维；内里抓绒</td></tr>
+  <tr><td>版型</td><td>宽松直筒，落肩设计</td></tr>
+  <tr><td>颜色</td><td>蓝色、灰色、黑色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+  <tr><td>尺码</td><td>S / M / L / XL（实际可选尺码以商品库为准）</td></tr>
+  <tr><td>细节</td><td>连帽、抽绳、正面袋鼠兜、罗纹袖口与下摆</td></tr>
+</table>
+<h4>尺码建议</h4>
+<table>
+  <tr><th>尺码</th><th>建议身高</th><th>建议体重</th><th>穿着效果</th></tr>
+  <tr><td>S</td><td>155–165cm</td><td>45–55kg</td><td>宽松</td></tr>
+  <tr><td>M</td><td>165–172cm</td><td>55–65kg</td><td>宽松</td></tr>
+  <tr><td>L</td><td>172–180cm</td><td>65–75kg</td><td>宽松</td></tr>
+  <tr><td>XL</td><td>180–188cm</td><td>75–85kg</td><td>宽松</td></tr>
+</table>
+<p>版型偏宽松。喜欢合身效果可考虑选小一码；喜欢oversize效果可按正常尺码选择。</p>
+<h4>洗涤与保养</h4>
+<ul>
+  <li>机洗 30℃ 以下，反面洗涤，与深色衣物分开；</li>
+  <li>不可漂白，不建议高温烘干；</li>
+  <li>阴凉处平铺或悬挂晾干，避免长时间暴晒；</li>
+  <li>熨烫温度不宜过高，避免直接熨烫印花或抽绳部位。</li>
+</ul>
+<h4>常见问题</h4>
+<p class="faq-q">会缩水吗？</p>
+<p class="faq-a">棉质面料首次洗涤可能有轻微缩水，建议冷水洗涤、避免高温烘干。</p>
+<p class="faq-q">适合什么季节穿？</p>
+<p class="faq-a">适合春秋；冬季可作为内搭，夏季不建议。</p>
+
+<h3>3.4 灰色短裤</h3>
+<div class="product-meta">
+  <span class="tag">P004</span>
+  <span><b>品类：</b>服饰</span>
+  <span><b>常见叫法：</b>短裤、灰色短裤</span>
+</div>
+<p><b>商品简介：</b>休闲运动短裤，松紧腰设计，侧袋可放手机与钥匙，适合居家、运动与夏季日常。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>材质</td><td>65% 棉、35% 聚酯纤维</td></tr>
+  <tr><td>版型</td><td>常规直筒，松紧腰 + 抽绳</td></tr>
+  <tr><td>颜色</td><td>灰色、黑色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+  <tr><td>尺码</td><td>M / L / XL / XXL（实际可选尺码以商品库为准）</td></tr>
+  <tr><td>细节</td><td>两侧斜插袋、后侧贴袋、裤脚平整包边</td></tr>
+</table>
+<h4>尺码建议</h4>
+<p>腰围有松紧余量，按平时裤装尺码选择即可；介于两个尺码之间建议选大一码。具体腰围数据以商品库尺码表为准。</p>
+<h4>洗涤与保养</h4>
+<p>机洗 30℃ 以下，深浅色分开，不可漂白，低温烘干或阴干。抽绳建议打结后洗涤，避免卷入。</p>
+
+<h3>3.5 无线耳机</h3>
+<div class="product-meta">
+  <span class="tag">P005</span>
+  <span><b>品类：</b>数码配件</span>
+  <span><b>常见叫法：</b>蓝牙耳机、无线耳机、耳机</span>
+</div>
+<p><b>商品简介：</b>入耳式真无线蓝牙耳机，配充电盒，适合通勤、通话与日常音乐聆听。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>蓝牙版本</td><td>蓝牙 5.3</td></tr>
+  <tr><td>续航</td><td>单次约 6 小时，配合充电盒约 24 小时（实验室数据）</td></tr>
+  <tr><td>防护等级</td><td>IPX4 防溅水</td></tr>
+  <tr><td>充电接口</td><td>USB-C</td></tr>
+  <tr><td>颜色</td><td>白色、黑色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+  <tr><td>功能</td><td>触控操作、双耳通话、单耳使用</td></tr>
+</table>
+<h4>使用说明</h4>
+<ul>
+  <li>首次使用：打开充电盒，耳机进入配对状态，在手机蓝牙列表中选择对应名称；</li>
+  <li>左右耳可单独使用；放回充电盒自动充电；</li>
+  <li>充电盒指示灯显示电量状态，建议使用标准 USB-C 充电器。</li>
+</ul>
+<h4>清洁与保养</h4>
+<p>使用干燥棉签清洁出声孔与充电触点，避免水洗或使用酒精直接浸泡。运动后擦干汗液再放回充电盒。</p>
+<h4>常见问题</h4>
+<p class="faq-q">能连接电脑吗？</p>
+<p class="faq-a">支持蓝牙的电脑可以连接，具体以电脑蓝牙版本为准。</p>
+<p class="faq-q">可以戴着游泳吗？</p>
+<p class="faq-a">不可以。IPX4 仅支持防溅水，不建议游泳、淋浴或浸泡。</p>
+
+<h3>3.6 保温杯</h3>
+<div class="product-meta">
+  <span class="tag">P006</span>
+  <span><b>品类：</b>家居</span>
+  <span><b>常见叫法：</b>杯子、保温杯、水杯</span>
+</div>
+<p><b>商品简介：</b>500ml 不锈钢真空保温杯，适合通勤、办公与户外使用。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>容量</td><td>500ml</td></tr>
+  <tr><td>内胆材质</td><td>316 不锈钢</td></tr>
+  <tr><td>保温效果</td><td>约 12 小时（实验室数据，实际因环境而异）</td></tr>
+  <tr><td>保冷效果</td><td>约 24 小时（实验室数据）</td></tr>
+  <tr><td>杯盖</td><td>旋拧式，带硅胶密封圈</td></tr>
+  <tr><td>颜色</td><td>银色、黑色、白色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+</table>
+<h4>使用与保养</h4>
+<ul>
+  <li>首次使用前用温水清洗内胆；</li>
+  <li>不建议长时间盛放碳酸饮料、牛奶、果汁等易变质饮品；</li>
+  <li>不可放入微波炉、洗碗机或冷冻；</li>
+  <li>清洗后倒置晾干，密封圈可拆下单独清洗。</li>
+</ul>
+<h4>常见问题</h4>
+<p class="faq-q">可以装咖啡吗？</p>
+<p class="faq-a">可以，但建议饮用后及时清洗，避免咖啡渍和异味残留。</p>
+<p class="faq-q">会漏水吗？</p>
+<p class="faq-a">杯盖带硅胶密封圈，拧紧后正常使用不漏水；密封圈老化或未装好时可能渗漏。</p>
+
+<h3>3.7 运动鞋</h3>
+<div class="product-meta">
+  <span class="tag">P007</span>
+  <span><b>品类：</b>鞋靴</span>
+  <span><b>常见叫法：</b>跑鞋、运动鞋、球鞋</span>
+</div>
+<p><b>商品简介：</b>轻量透气运动鞋，网面鞋身搭配橡胶外底，适合日常慢跑、健走与通勤。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>鞋面</td><td>透气网布</td></tr>
+  <tr><td>鞋底</td><td>橡胶外底，耐磨防滑纹路</td></tr>
+  <tr><td>鞋垫</td><td>可拆卸缓震鞋垫</td></tr>
+  <tr><td>尺码</td><td>标准码（实际可选尺码以商品库为准）</td></tr>
+  <tr><td>颜色</td><td>黑色、白色、灰色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+</table>
+<h4>尺码建议</h4>
+<p>标准码。脚背较高或脚宽，建议选大半码；运动时穿着厚袜，可再预留半码空间。具体内长以商品库尺码表为准。</p>
+<h4>清洁与保养</h4>
+<p>使用软刷蘸清水轻刷鞋面，避免长时间浸泡；鞋垫取出单独清洗；阴凉处晾干，避免暴晒和高温烘干。</p>
+
+<h3>3.8 双肩包</h3>
+<div class="product-meta">
+  <span class="tag">P008</span>
+  <span><b>品类：</b>箱包</span>
+  <span><b>常见叫法：</b>背包、双肩包、电脑包</span>
+</div>
+<p><b>商品简介：</b>20L 容量通勤双肩包，带 15.6 英寸电脑仓，适合上班、上学与短途出行。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>容量</td><td>约 20L</td></tr>
+  <tr><td>材质</td><td>防泼水尼龙</td></tr>
+  <tr><td>电脑仓</td><td>可容纳 15.6 英寸笔记本</td></tr>
+  <tr><td>背负</td><td>加宽肩带、透气背板</td></tr>
+  <tr><td>颜色</td><td>黑色、灰色、深蓝色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+</table>
+<h4>使用与保养</h4>
+<p>防泼水不等于防水，大雨时建议使用防雨罩或避免长时间淋雨。清洁时用湿布擦拭表面，阴凉处晾干，避免机洗和暴晒。</p>
+
+<h3>3.9 条纹衬衫</h3>
+<div class="product-meta">
+  <span class="tag">P009</span>
+  <span><b>品类：</b>服饰</span>
+  <span><b>常见叫法：</b>衬衫、条纹衬衫</span>
+</div>
+<p><b>商品简介：</b>修身版型条纹衬衫，适合通勤与日常休闲搭配。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>材质</td><td>100% 棉</td></tr>
+  <tr><td>版型</td><td>修身</td></tr>
+  <tr><td>尺码</td><td>M / L / XL（实际可选尺码以商品库为准）</td></tr>
+  <tr><td>颜色</td><td>蓝白条纹、黑白条纹（描述性信息，实际可选颜色以商品库为准）</td></tr>
+  <tr><td>细节</td><td>翻领、单排扣、胸前贴袋</td></tr>
+</table>
+<h4>尺码建议</h4>
+<p>修身版型，肩宽或胸围偏大建议选大一码。具体肩宽、胸围、衣长以商品库尺码表为准。</p>
+<h4>洗涤与保养</h4>
+<p>机洗 30℃ 以下，反面洗涤，与浅色衣物分开；不可漂白；悬挂晾干，低温熨烫。</p>
+
+<h3>3.10 棒球帽</h3>
+<div class="product-meta">
+  <span class="tag">P010</span>
+  <span><b>品类：</b>服饰</span>
+  <span><b>常见叫法：</b>帽子、棒球帽、鸭舌帽</span>
+</div>
+<p><b>商品简介：</b>棉质斜纹棒球帽，后部可调节，适合日常遮阳与休闲搭配。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>材质</td><td>棉斜纹</td></tr>
+  <tr><td>尺码</td><td>均码，后扣可调节</td></tr>
+  <tr><td>颜色</td><td>黑色、藏青色、米色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+  <tr><td>细节</td><td>六片帽身、弯曲帽檐、金属调节扣</td></tr>
+</table>
+<h4>清洁与保养</h4>
+<p>建议手洗，使用中性洗涤剂轻刷污渍，清水冲净后阴干；避免机洗和暴晒，以免帽型变形。</p>
+
+<h3>3.11 台灯</h3>
+<div class="product-meta">
+  <span class="tag">P011</span>
+  <span><b>品类：</b>家居</span>
+  <span><b>常见叫法：</b>灯、台灯、护眼灯</span>
+</div>
+<p><b>商品简介：</b>LED 触控台灯，支持三档色温与无级调光，适合书桌阅读与办公。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>光源</td><td>LED</td></tr>
+  <tr><td>色温</td><td>暖光 / 中性光 / 冷光三档</td></tr>
+  <tr><td>调光</td><td>触控无级调光</td></tr>
+  <tr><td>供电</td><td>USB 供电</td></tr>
+  <tr><td>颜色</td><td>白色、黑色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+</table>
+<h4>使用与保养</h4>
+<p>避免长时间直视光源；清洁前请断开电源，用干布擦拭灯体；不要自行拆解灯罩或电源部分。</p>
+
+<h3>3.12 机械键盘</h3>
+<div class="product-meta">
+  <span class="tag">P012</span>
+  <span><b>品类：</b>数码配件</span>
+  <span><b>常见叫法：</b>键盘、机械键盘、青轴键盘</span>
+</div>
+<p><b>商品简介：</b>87 键有线机械键盘，青轴段落感明显，适合办公打字与游戏。</p>
+<table>
+  <tr><th style="width:26%">项目</th><th>说明</th></tr>
+  <tr><td>配列</td><td>87 键（无数字小键盘）</td></tr>
+  <tr><td>轴体</td><td>青轴，段落感强、声音较明显</td></tr>
+  <tr><td>连接</td><td>USB-C 有线</td></tr>
+  <tr><td>兼容</td><td>Windows / macOS</td></tr>
+  <tr><td>颜色</td><td>黑色、白色（描述性信息，实际可选颜色以商品库为准）</td></tr>
+</table>
+<h4>使用与保养</h4>
+<p>清洁时使用拔键器取下键帽，用软刷或气吹清理灰尘；避免液体泼溅；青轴声音较大，不建议在安静办公环境长时间使用。</p>
+<h4>常见问题</h4>
+<p class="faq-q">可以无线连接吗？</p>
+<p class="faq-a">本款为有线键盘，不支持蓝牙或 2.4G 无线连接。</p>
+<p class="faq-q">声音大吗？</p>
+<p class="faq-a">青轴段落感强，按键声音较明显；如果介意声音，建议选择静音轴版本（如有）。</p>
+
+<h2>4. 通用服务政策</h2>
+
+<h3>4.1 配送时效</h3>
+<ul>
+  <li>现货订单一般在付款后 48 小时内发货；</li>
+  <li>偏远地区预计 3–5 天送达，具体以订单页物流信息为准；</li>
+  <li>预售、定制商品的发货时间以商品页说明为准。</li>
+</ul>
+
+<h3>4.2 发票</h3>
+<ul>
+  <li>支持开具电子普通发票；</li>
+  <li>可在下单时申请，或在收货后 30 天内补充申请；</li>
+  <li>发票抬头、税号需与订单信息一致；</li>
+  <li>退货完成后，已开具发票需按规定冲红或作废。</li>
+</ul>
+
+<h3>4.3 退换货政策</h3>
+<table>
+  <tr><th style="width:30%">情形</th><th>规则</th></tr>
+  <tr><td>7 天无理由退货</td><td>签收之日起 7 个自然日内，商品完好、不影响二次销售，可申请退货。</td></tr>
+  <tr><td>质量问题</td><td>签收后如发现质量问题，请尽快联系客服并提供照片或视频；具体处理以平台售后规则与订单状态为准。</td></tr>
+  <tr><td>不支持退货</td><td>定制商品、已拆封的贴身用品、超过期限的商品；具体以平台售后规则为准。</td></tr>
+  <tr><td>退货运费</td><td>有运费险的订单，寄回运费由商家承担；无运费险由顾客承担。退款金额不含运费。</td></tr>
+  <tr><td>退款时效</td><td>商家收货并验货通过后原路退回；演示环境即时到账，实际到账时间以支付渠道为准。</td></tr>
+</table>
+<div class="note">
+  退换货资格、退款金额、运费承担与到账时效，最终以订单状态、售后规则引擎与支付渠道为准。本文仅提供政策说明，不替代系统判定。
+</div>
+
+<h3>4.4 售后流程</h3>
+<ol>
+  <li>在会话中说明订单或商品，以及遇到的问题；</li>
+  <li>系统定位订单与商品，判断是否符合退换货条件；</li>
+  <li>符合条件时，按提示确认退货或退款；</li>
+  <li>退货按面单寄回，退款按原支付渠道退回；</li>
+  <li>在会话的售后进度卡中查看当前状态。</li>
+</ol>
+
+<h3>4.5 联系人工</h3>
+<p>如自助服务无法解决，可通过平台人工客服入口联系。人工客服在线时间以平台公示为准。</p>
+
+<h2>5. 常见问题</h2>
+
+<p class="faq-q">这件商品有什么颜色？</p>
+<p class="faq-a">颜色选项以结构化商品库为准。本文商品资料中的颜色为描述性信息，实际可选颜色可能因批次或地区不同而变化。</p>
+
+<p class="faq-q">有货吗？</p>
+<p class="faq-a">库存是实时数据，请以商品库或商品页显示为准；本文不维护库存数量。</p>
+
+<p class="faq-q">多少钱？有优惠吗？</p>
+<p class="faq-a">价格与优惠是实时数据，请以商品库或商品页显示为准；本文不维护价格与促销信息。</p>
+
+<p class="faq-q">尺码怎么选？</p>
+<p class="faq-a">可参考对应商品的尺码建议。服饰类介于两个尺码之间时，建议选大一码；鞋类脚宽或脚背高建议选大半码。具体尺码表以商品库为准。</p>
+
+<p class="faq-q">怎么保养？</p>
+<p class="faq-a">不同商品保养方式不同，请参考对应商品的洗涤、清洁或使用说明。数码类避免进水与高温，服饰类注意水温与晾晒方式。</p>
+
+<p class="faq-q">发货多久能到？</p>
+<p class="faq-a">现货订单一般 48 小时内发货，偏远地区预计 3–5 天送达，具体以订单页物流信息为准。</p>
+
+<p class="faq-q">可以开发票吗？</p>
+<p class="faq-a">支持电子普通发票，可在下单时或收货后 30 天内申请。</p>
+
+<p class="faq-q">可以退货吗？</p>
+<p class="faq-a">签收 7 个自然日内、商品完好可申请 7 天无理由退货；质量问题请尽快联系客服。具体以订单状态和售后规则为准。</p>
+
+<p class="faq-q">退货运费谁出？</p>
+<p class="faq-a">有运费险的订单由商家承担，无运费险由顾客承担；退款金额不含运费。</p>
+
+<p class="faq-q">退款多久到账？</p>
+<p class="faq-a">商家收货并验货通过后原路退回；演示环境即时到账，实际到账时间以支付渠道为准。</p>
+
+<p class="faq-q">iPhone 18 Pro 有什么特点？</p>
+<p class="faq-a">配备 6.3 英寸自适应刷新率屏幕、三摄系统、钛金属边框与最高 1TB 存储，适合影像创作、高性能游戏与重度移动办公。</p>
+
+<p class="faq-q">耳机可以戴着游泳吗？</p>
+<p class="faq-a">不可以。该耳机为 IPX4 防溅水，不建议游泳、淋浴或浸泡。</p>
+
+<h2>6. 入库与维护建议</h2>
+
+<h3>6.1 文档元数据</h3>
+<table>
+  <tr><th style="width:30%">字段</th><th>建议值</th></tr>
+  <tr><td>doc_type</td><td>product_knowledge</td></tr>
+  <tr><td>version</td><td>v0.1</td></tr>
+  <tr><td>language</td><td>zh-CN</td></tr>
+  <tr><td>source</td><td>docs/资料库.pdf</td></tr>
+  <tr><td>updated_at</td><td>2026-12-01</td></tr>
+</table>
+
+<h3>6.2 切片建议</h3>
+<ul>
+  <li>按「商品 + 小节」切片，例如「iPhone 18 / 规格参数」「蓝色卫衣 / 尺码建议」；</li>
+  <li>每个切片附带元数据：product_id、product_name、category、section、doc_type、version；</li>
+  <li>政策类内容单独成节，便于按 doc_type 或 section 过滤；</li>
+  <li>切片长度建议控制在 300–600 字，保留标题与上下文。</li>
+</ul>
+
+<h3>6.3 检索建议</h3>
+<ul>
+  <li>先按当前商品过滤，再做向量检索，避免跨商品混用；</li>
+  <li>「颜色 / 库存 / 价格」优先查结构化商品库，不依赖本文；</li>
+  <li>检索结果置信度低或没有命中时，明确告知顾客并引导换种说法，不编造；</li>
+  <li>涉及售后资格、金额、时效时，交由规则引擎与订单数据判定。</li>
+</ul>
+
+<h3>6.4 维护要求</h3>
+<ul>
+  <li>商品资料变更时更新本文，并记录版本与更新时间；</li>
+  <li>新增商品时同步补充简介、规格、材质/成分、使用保养与常见问题；</li>
+  <li>服务政策变化时优先更新第 4 节，并检查第 5 节相关问答是否一致；</li>
+  <li>更新后重建向量索引，避免旧切片继续被检索。</li>
+</ul>
+
+<div class="footer-note">
+  智能客服项目 · 商品资料库（示例） · v0.1 · 2026-12-01<br>
+  本文为演示用模拟资料，不构成真实商品说明或平台服务承诺。
+</div>
+
+</body>
+</html>

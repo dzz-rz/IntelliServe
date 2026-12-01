@@ -1,0 +1,39 @@
+# 环境变量与密钥
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# 本地工作区与工具状态
+.claude/.worktrees/
+.claude/settings.local.json
+.superpowers/
+
+# 依赖与构建产物
+node_modules/
+.pnpm-store/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+dist/
+build/
+target/
+*.egg-info/
+
+# 日志与临时文件
+*.log
+logs/
+tmp/
+.cache/
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地数据落盘
+data/*.db
+data/*.sqlite

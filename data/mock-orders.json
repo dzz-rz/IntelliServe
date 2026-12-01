@@ -1,0 +1,304 @@
+{
+  "reference_date": "2026-11-30",
+  "users": [
+    { "user_id": "U10001", "username": "demo1", "password": "demo1234", "name": "演示用户一" },
+    { "user_id": "U10002", "username": "demo2", "password": "demo1234", "name": "演示用户二" }
+  ],
+  "orders": [
+    {
+      "order_id": "1001",
+      "user_id": "U10001",
+      "status": "已签收",
+      "has_freight_insurance": true,
+      "demo_case": "可退 + 同订单多商品选择",
+      "created_at": "2026-11-24 10:12:00",
+      "paid_at": "2026-11-24 10:15:00",
+      "shipped_at": "2026-11-25 09:00:00",
+      "signed_at": "2026-11-27 14:30:00",
+      "total_paid": 328.00,
+      "logistics": {
+        "carrier": "顺丰速运",
+        "tracking_no": "SF12345678901001",
+        "latest_node": "已签收，签收人：本人",
+        "updated_at": "2026-11-27 14:30:00"
+      },
+      "items": [
+        {
+          "item_id": "1001-1",
+          "name": "蓝色卫衣",
+          "spec": "L / 蓝色",
+          "category": "服饰",
+          "image": "/mock/images/hoodie-blue.png",
+          "unit_price": 199.00,
+          "paid_amount": 199.00,
+          "after_sales_status": "无"
+        },
+        {
+          "item_id": "1001-2",
+          "name": "灰色短裤",
+          "spec": "M / 灰色",
+          "category": "服饰",
+          "image": "/mock/images/shorts-grey.png",
+          "unit_price": 129.00,
+          "paid_amount": 129.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1002",
+      "user_id": "U10001",
+      "status": "已完成",
+      "has_freight_insurance": true,
+      "demo_case": "已完成订单也可退",
+      "created_at": "2026-11-21 09:20:00",
+      "paid_at": "2026-11-21 09:22:00",
+      "shipped_at": "2026-11-22 10:00:00",
+      "signed_at": "2026-11-25 16:10:00",
+      "total_paid": 299.00,
+      "logistics": {
+        "carrier": "顺丰速运",
+        "tracking_no": "SF12345678901002",
+        "latest_node": "已签收，签收人：本人",
+        "updated_at": "2026-11-25 16:10:00"
+      },
+      "items": [
+        {
+          "item_id": "1002-1",
+          "name": "无线耳机",
+          "spec": "白色 / 降噪版",
+          "category": "数码",
+          "image": "/mock/images/earbuds-white.png",
+          "unit_price": 299.00,
+          "paid_amount": 299.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1003",
+      "user_id": "U10001",
+      "status": "已签收",
+      "has_freight_insurance": false,
+      "demo_case": "签收超过 7 天，不可退",
+      "created_at": "2026-11-16 08:00:00",
+      "paid_at": "2026-11-16 08:05:00",
+      "shipped_at": "2026-11-17 11:00:00",
+      "signed_at": "2026-11-20 13:20:00",
+      "total_paid": 89.00,
+      "logistics": {
+        "carrier": "圆通速递",
+        "tracking_no": "YT12345678901003",
+        "latest_node": "已签收，签收人：本人",
+        "updated_at": "2026-11-20 13:20:00"
+      },
+      "items": [
+        {
+          "item_id": "1003-1",
+          "name": "保温杯",
+          "spec": "500ml / 白色",
+          "category": "家居",
+          "image": "/mock/images/cup-white.png",
+          "unit_price": 89.00,
+          "paid_amount": 89.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1004",
+      "user_id": "U10002",
+      "status": "未发货",
+      "has_freight_insurance": false,
+      "demo_case": "未发货，直接退款",
+      "created_at": "2026-11-29 19:40:00",
+      "paid_at": "2026-11-29 19:42:00",
+      "shipped_at": null,
+      "signed_at": null,
+      "total_paid": 399.00,
+      "logistics": null,
+      "items": [
+        {
+          "item_id": "1004-1",
+          "name": "运动鞋",
+          "spec": "42 码 / 黑色",
+          "category": "鞋",
+          "image": "/mock/images/sneakers-black.png",
+          "unit_price": 399.00,
+          "paid_amount": 399.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1005",
+      "user_id": "U10001",
+      "status": "在途",
+      "has_freight_insurance": false,
+      "demo_case": "在途，直接退款 + 物流节点",
+      "created_at": "2026-11-28 15:00:00",
+      "paid_at": "2026-11-28 15:02:00",
+      "shipped_at": "2026-11-29 08:00:00",
+      "signed_at": null,
+      "total_paid": 159.00,
+      "logistics": {
+        "carrier": "京东物流",
+        "tracking_no": "JD12345678901005",
+        "latest_node": "运输中，已到达【杭州转运中心】",
+        "updated_at": "2026-11-30 07:30:00"
+      },
+      "items": [
+        {
+          "item_id": "1005-1",
+          "name": "双肩包",
+          "spec": "黑色 / 20L",
+          "category": "箱包",
+          "image": "/mock/images/backpack-black.png",
+          "unit_price": 159.00,
+          "paid_amount": 159.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1006",
+      "user_id": "U10002",
+      "status": "已取消",
+      "has_freight_insurance": false,
+      "demo_case": "已取消，兜底话术",
+      "created_at": "2026-11-20 09:00:00",
+      "paid_at": "2026-11-20 09:02:00",
+      "shipped_at": null,
+      "signed_at": null,
+      "total_paid": 129.00,
+      "logistics": null,
+      "items": [
+        {
+          "item_id": "1006-1",
+          "name": "台灯",
+          "spec": "暖光 / 白色",
+          "category": "家居",
+          "image": "/mock/images/lamp-white.png",
+          "unit_price": 129.00,
+          "paid_amount": 129.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1007",
+      "user_id": "U10002",
+      "status": "待支付",
+      "has_freight_insurance": false,
+      "demo_case": "待支付，兜底话术",
+      "created_at": "2026-11-29 21:00:00",
+      "paid_at": null,
+      "shipped_at": null,
+      "signed_at": null,
+      "total_paid": 0.00,
+      "logistics": null,
+      "items": [
+        {
+          "item_id": "1007-1",
+          "name": "机械键盘",
+          "spec": "87 键 / 白色",
+          "category": "数码",
+          "image": "/mock/images/keyboard-white.png",
+          "unit_price": 259.00,
+          "paid_amount": 0.00,
+          "after_sales_status": "无"
+        }
+      ]
+    },
+    {
+      "order_id": "1008",
+      "user_id": "U10002",
+      "status": "已签收",
+      "has_freight_insurance": false,
+      "demo_case": "商品售后中，不能重复发起",
+      "created_at": "2026-11-24 12:00:00",
+      "paid_at": "2026-11-24 12:03:00",
+      "shipped_at": "2026-11-25 10:00:00",
+      "signed_at": "2026-11-28 09:15:00",
+      "total_paid": 189.00,
+      "logistics": {
+        "carrier": "顺丰速运",
+        "tracking_no": "SF12345678901008",
+        "latest_node": "已签收，签收人：本人",
+        "updated_at": "2026-11-28 09:15:00"
+      },
+      "items": [
+        {
+          "item_id": "1008-1",
+          "name": "条纹衬衫",
+          "spec": "M / 蓝白条纹",
+          "category": "服饰",
+          "image": "/mock/images/shirt-stripe.png",
+          "unit_price": 189.00,
+          "paid_amount": 189.00,
+          "after_sales_status": "售后中"
+        }
+      ]
+    },
+    {
+      "order_id": "1009",
+      "user_id": "U10002",
+      "status": "已退款",
+      "has_freight_insurance": false,
+      "demo_case": "商品已退款，兜底话术",
+      "created_at": "2026-11-19 18:00:00",
+      "paid_at": "2026-11-19 18:03:00",
+      "shipped_at": "2026-11-20 09:00:00",
+      "signed_at": "2026-11-23 15:40:00",
+      "total_paid": 59.00,
+      "logistics": {
+        "carrier": "中通快递",
+        "tracking_no": "ZTO12345678901009",
+        "latest_node": "已签收，签收人：本人",
+        "updated_at": "2026-11-23 15:40:00"
+      },
+      "items": [
+        {
+          "item_id": "1009-1",
+          "name": "棒球帽",
+          "spec": "均码 / 黑色",
+          "category": "服饰",
+          "image": "/mock/images/cap-black.png",
+          "unit_price": 59.00,
+          "paid_amount": 59.00,
+          "after_sales_status": "已退款"
+        }
+      ]
+    },
+    {
+      "order_id": "1010",
+      "user_id": "U10001",
+      "status": "已完成",
+      "has_freight_insurance": false,
+      "demo_case": "与 1001 同名商品，测试多匹配候选",
+      "created_at": "2026-11-20 11:00:00",
+      "paid_at": "2026-11-20 11:02:00",
+      "shipped_at": "2026-11-21 09:30:00",
+      "signed_at": "2026-11-24 17:00:00",
+      "total_paid": 199.00,
+      "logistics": {
+        "carrier": "顺丰速运",
+        "tracking_no": "SF12345678901010",
+        "latest_node": "已签收，签收人：本人",
+        "updated_at": "2026-11-24 17:00:00"
+      },
+      "items": [
+        {
+          "item_id": "1010-1",
+          "name": "蓝色卫衣",
+          "spec": "L / 蓝色",
+          "category": "服饰",
+          "image": "/mock/images/hoodie-blue.png",
+          "unit_price": 199.00,
+          "paid_amount": 199.00,
+          "after_sales_status": "无"
+        }
+      ]
+    }
+  ]
+}
