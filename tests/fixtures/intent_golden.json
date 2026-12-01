@@ -1,0 +1,319 @@
+{
+  "cases": [
+    {
+      "name": "return_blue_vest",
+      "text": "我要退蓝色卫衣",
+      "clarification": null,
+      "model": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "蓝色卫衣",
+        "category_hint": "apparel",
+        "confidence": 0.93
+      },
+      "expected": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "蓝色卫衣",
+        "category_hint": "apparel",
+        "confidence": 0.93
+      }
+    },
+    {
+      "name": "refund_sneakers",
+      "text": "运动鞋不要了，退款",
+      "clarification": null,
+      "model": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "运动鞋",
+        "category_hint": "shoes",
+        "confidence": 0.9
+      },
+      "expected": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "运动鞋",
+        "category_hint": "shoes",
+        "confidence": 0.9
+      }
+    },
+    {
+      "name": "clarification_category",
+      "text": "运动鞋",
+      "clarification": "category",
+      "model": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "运动鞋",
+        "category_hint": "shoes",
+        "confidence": 0.9
+      },
+      "expected": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "运动鞋",
+        "category_hint": "shoes",
+        "confidence": 0.9
+      }
+    },
+    {
+      "name": "query_order_1005",
+      "text": "订单 1005 到哪了",
+      "clarification": null,
+      "model": {
+        "intent": "query_order",
+        "faq_topic": null,
+        "order_id_hint": "1005",
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.95
+      },
+      "expected": {
+        "intent": "query_order",
+        "faq_topic": null,
+        "order_id_hint": "1005",
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.95
+      }
+    },
+    {
+      "name": "resume_previous_question",
+      "text": "回到上一个问题",
+      "clarification": null,
+      "model": {
+        "intent": "resume",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.88
+      },
+      "expected": {
+        "intent": "resume",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.88
+      }
+    },
+    {
+      "name": "resume_continue",
+      "text": "继续刚才的",
+      "clarification": null,
+      "model": {
+        "intent": "resume",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.86
+      },
+      "expected": {
+        "intent": "resume",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.86
+      }
+    },
+    {
+      "name": "faq_freight",
+      "text": "运费谁出",
+      "clarification": null,
+      "model": {
+        "intent": "faq",
+        "faq_topic": "freight",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.91
+      },
+      "expected": {
+        "intent": "faq",
+        "faq_topic": "freight",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.91
+      }
+    },
+    {
+      "name": "faq_refund_arrival",
+      "text": "多久到账",
+      "clarification": null,
+      "model": {
+        "intent": "faq",
+        "faq_topic": "refund_arrival",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.89
+      },
+      "expected": {
+        "intent": "faq",
+        "faq_topic": "refund_arrival",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.89
+      }
+    },
+    {
+      "name": "faq_return_address",
+      "text": "寄回地址",
+      "clarification": null,
+      "model": {
+        "intent": "faq",
+        "faq_topic": "return_address",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.9
+      },
+      "expected": {
+        "intent": "faq",
+        "faq_topic": "return_address",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.9
+      }
+    },
+    {
+      "name": "unknown_weather",
+      "text": "今天天气怎么样",
+      "clarification": null,
+      "model": {
+        "intent": "unknown",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.97
+      },
+      "expected": {
+        "intent": "unknown",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.97
+      }
+    },
+    {
+      "name": "hallucinated_order_for_vest",
+      "text": "我要退蓝色卫衣",
+      "clarification": null,
+      "model": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": "999999",
+        "product_hint": "蓝色卫衣",
+        "category_hint": "apparel",
+        "confidence": 0.92
+      },
+      "expected": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "蓝色卫衣",
+        "category_hint": "apparel",
+        "confidence": 0.92
+      }
+    },
+    {
+      "name": "hallucinated_order_for_query",
+      "text": "订单 1005 到哪了",
+      "clarification": null,
+      "model": {
+        "intent": "query_order",
+        "faq_topic": null,
+        "order_id_hint": "999999",
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.94
+      },
+      "expected": {
+        "intent": "query_order",
+        "faq_topic": null,
+        "order_id_hint": "1005",
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.94
+      }
+    },
+    {
+      "name": "low_confidence_becomes_unknown",
+      "text": "蓝色卫衣",
+      "clarification": null,
+      "model": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": "蓝色卫衣",
+        "category_hint": "apparel",
+        "confidence": 0.49
+      },
+      "expected": {
+        "intent": "unknown",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.49
+      }
+    },
+    {
+      "name": "confidence_at_threshold_preserved",
+      "text": "运费谁出",
+      "clarification": null,
+      "model": {
+        "intent": "faq",
+        "faq_topic": "freight",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.5
+      },
+      "expected": {
+        "intent": "faq",
+        "faq_topic": "freight",
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.5
+      }
+    },
+    {
+      "name": "three_digit_amount_not_order",
+      "text": "给我退 500 元",
+      "clarification": null,
+      "model": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": "500",
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.9
+      },
+      "expected": {
+        "intent": "after_sales",
+        "faq_topic": null,
+        "order_id_hint": null,
+        "product_hint": null,
+        "category_hint": null,
+        "confidence": 0.9
+      }
+    }
+  ]
+}
