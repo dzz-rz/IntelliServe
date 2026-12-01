@@ -42,3 +42,17 @@
 4. 合并到主分支后，可以直接执行 git commit，提交信息由你根据本次修改的任务生成，保持简短。
 5. 代码合并到主分支并确认测试通过后，立即删除 .claude/.worktrees 下对应工作区的全部代码与 worktree 记录（git worktree remove），保持 .claude/.worktrees 为空；后续新任务按第 2 条重新创建工作区。
 6. 创建 class 及其字段时，遇到字段名无法自我解释、含义不直观的（例如 `clarification_options`、`active_task_id`、`unfinished_task_count` 这类派生字段或状态字段），必须在 class docstring 或该字段的行内注释中说明其含义、取值范围/来源和使用场景，不能只靠字段名让人猜。
+7. 枚举（Enum / StrEnum）的每个成员、常量集合的每个取值都必须加中文行内注释，说明其业务含义和使用场景，不能只写代码值。例如：
+
+```python
+class FaqTopic(StrEnum):
+    """常见问题主题代码；仅在 intent 为 faq 时有值。"""
+
+    FREIGHT = "freight"  # 运费问题：寄回运费由谁承担
+    REFUND_ARRIVAL = "refund_arrival"  # 退款到账：多久到账、退回到哪里
+    RETURN_ADDRESS = "return_address"  # 寄回地址：退货商品寄到哪里
+```
+
+# 大模型调用规则
+
+1. 处理同一次用户输入或同一个后台任务时，调用大模型的次数（含重试、修复重试）累计不得超过 5 次；达到 5 次仍未得到合法结果，必须停止继续调用，改为兜底结果（如 `unknown` / 澄清话术），禁止无限重试。
