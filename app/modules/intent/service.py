@@ -8,6 +8,7 @@ from typing import Protocol
 
 from app.core.types import PendingClarification
 from app.infra.config import get_settings
+from app.infra.llm import LLMError
 from app.modules.intent.schemas import (
     Intent,
     IntentContextMessage,
@@ -62,11 +63,15 @@ class IntentService:
         clarification: PendingClarification | str | None = None,
         recent_context: Sequence[IntentContextMessage] | None = None,
     ) -> IntentResult:
-        """分类顾客文本；模型失败或低置信度时返回 unknown，不猜测订单号与商品。"""
+        """分类顾客文本；模型失败或低置信度时返回 unknown，不猜测订单号与商品。
+
+        任何模型层失败（输出非法、传输/HTTP 错误、超时）都只降级为 unknown，
+        不向调用方抛出，避免打断正在办理的售后任务。
+        """
         order_id_hint = extract_order_id_hint(text)
         try:
             result = await self._model.classify(text, clarification, recent_context)
-        except (IntentModelError, TimeoutError):
+        except (IntentModelError, LLMError, TimeoutError):
             return self._unknown(order_id_hint, confidence=0.0)
 
         # 模型给出的订单号一律不可信，始终以原文正则抽取结果覆盖。

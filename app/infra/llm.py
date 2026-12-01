@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from openai import APITimeoutError, AsyncOpenAI
+from openai import APITimeoutError, AsyncOpenAI, OpenAIError
 
 from app.infra.config import Settings, get_settings
+
+
+class LLMError(RuntimeError):
+    """LLM 传输/HTTP 失败的领域异常。
+
+    用于把 OpenAI SDK 的连接失败、限流、5xx 等 `OpenAIError` 收敛为领域可识别的
+    失败信号，供上层（如意图服务）统一降级，而不是让第三方异常向上传播。
+    """
 
 
 class LLMClient(Protocol):
@@ -36,7 +44,11 @@ class OpenAICompatibleLLM:
         )
 
     async def complete(self, system_prompt: str, user_prompt: str) -> str:
-        """调用聊天补全并返回首条消息文本；超时统一转换为内置 TimeoutError。"""
+        """调用聊天补全并返回首条消息文本。
+
+        超时转换为内置 `TimeoutError`；其余 OpenAI 传输/HTTP 失败（连接中断、限流、
+        5xx 等）统一转换为领域异常 `LLMError`，避免第三方异常外泄。
+        """
         try:
             response = await self._client.chat.completions.create(
                 model=self._model,
@@ -47,4 +59,6 @@ class OpenAICompatibleLLM:
             )
         except APITimeoutError as exc:
             raise TimeoutError("LLM 请求超时") from exc
+        except OpenAIError as exc:
+            raise LLMError("LLM 请求失败") from exc
         return response.choices[0].message.content or ""

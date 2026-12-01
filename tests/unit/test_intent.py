@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
+import httpx
 import pytest
+from openai import APIConnectionError, AsyncOpenAI, OpenAIError, RateLimitError
 
 from app.core.types import PendingClarification
+from app.infra.config import Settings
+from app.infra.llm import LLMError, OpenAICompatibleLLM
 from app.modules.intent.adapters.openai_compatible import OpenAICompatibleIntentAdapter
 from app.modules.intent.schemas import (
     Intent,
@@ -66,6 +70,49 @@ class ScriptedLLMClient:
         """记录系统/用户提示并弹出下一条脚本化回复。"""
         self.calls.append((system_prompt, user_prompt))
         return self.responses.pop(0)
+
+
+class _FailingCompletions:
+    """测试用聊天补全桩：调用时抛出预置的 OpenAI 异常。"""
+
+    def __init__(self, error: OpenAIError) -> None:
+        """保存待抛出的异常。"""
+        self._error = error
+
+    async def create(self, **kwargs: Any) -> None:
+        """抛出预置异常，模拟传输或 HTTP 失败。"""
+        raise self._error
+
+
+class _FailingChat:
+    """测试用 chat 资源桩，暴露 completions 属性。"""
+
+    def __init__(self, error: OpenAIError) -> None:
+        """按预置异常构建补全桩。"""
+        self.completions = _FailingCompletions(error)
+
+
+class _FailingAsyncOpenAI:
+    """测试用 AsyncOpenAI 桩：只实现 chat.completions.create 的失败路径。"""
+
+    def __init__(self, error: OpenAIError) -> None:
+        """按预置异常构建 chat 资源桩。"""
+        self.chat = _FailingChat(error)
+
+
+def _transport_errors() -> list[OpenAIError]:
+    """构造连接失败与限流两类 OpenAI 传输异常。"""
+    request = httpx.Request("POST", "https://llm.example.com/v1/chat/completions")
+    return [
+        APIConnectionError(request=request),
+        RateLimitError("限流", response=httpx.Response(429, request=request), body=None),
+    ]
+
+
+def _build_llm(error: OpenAIError) -> OpenAICompatibleLLM:
+    """构建注入了失败 AsyncOpenAI 桩的 LLM 客户端。"""
+    client = cast(AsyncOpenAI, _FailingAsyncOpenAI(error))
+    return OpenAICompatibleLLM(Settings(_env_file=None), client=client)
 
 
 def _result(**overrides: Any) -> IntentResult:
@@ -132,6 +179,32 @@ async def test_service_returns_unknown_on_timeout() -> None:
     assert result.order_id_hint == "1005"
     assert result.confidence == 0.0
     assert result.faq_topic is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    _transport_errors(),
+    ids=["connection_error", "rate_limit"],
+)
+async def test_service_degrades_on_openai_transport_failures(error: OpenAIError) -> None:
+    """连接失败或限流等 OpenAI 传输错误应降级为 unknown，并保留正则订单号。"""
+    service = IntentService(OpenAICompatibleIntentAdapter(_build_llm(error)))
+
+    result = await service.classify("订单 1005 到哪了")
+
+    assert result.intent == Intent.UNKNOWN
+    assert result.order_id_hint == "1005"
+    assert result.confidence == 0.0
+    assert result.product_hint is None
+
+
+async def test_openai_compatible_llm_wraps_transport_error_as_llm_error() -> None:
+    """OpenAI 传输错误在 infra 边界转换为领域异常 LLMError。"""
+    request = httpx.Request("POST", "https://llm.example.com/v1/chat/completions")
+    llm = _build_llm(APIConnectionError(request=request))
+
+    with pytest.raises(LLMError):
+        await llm.complete("system", "user")
 
 
 async def test_service_returns_unknown_on_model_error() -> None:
