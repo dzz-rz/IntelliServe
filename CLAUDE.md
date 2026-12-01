@@ -41,3 +41,4 @@
 3. docstring 写中文，而且每个方法和类都要加上对应的docstring
 4. 合并到主分支后，可以直接执行 git commit，提交信息由你根据本次修改的任务生成，保持简短。
 5. 代码合并到主分支并确认测试通过后，立即删除 .claude/.worktrees 下对应工作区的全部代码与 worktree 记录（git worktree remove），保持 .claude/.worktrees 为空；后续新任务按第 2 条重新创建工作区。
+6. 创建 class 及其字段时，遇到字段名无法自我解释、含义不直观的（例如 `clarification_options`、`active_task_id`、`unfinished_task_count` 这类派生字段或状态字段），必须在 class docstring 或该字段的行内注释中说明其含义、取值范围/来源和使用场景，不能只靠字段名让人猜。
