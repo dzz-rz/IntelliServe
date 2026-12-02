@@ -634,6 +634,11 @@
     grid-template-columns: 248px minmax(0, 1fr);
   }
 
+  .chat-header {
+    position: relative;
+    z-index: 45;
+  }
+
   .workspace.panel-collapsed .panel-layer {
     display: flex;
   }
