@@ -32,7 +32,7 @@ test("demo1 登录后进入三栏对话页并可点选订单", async ({ page }) 
   await expect(page.getByTestId("order-row-1005")).toBeVisible();
   await page.getByTestId("order-row-1005").click();
   await expect(page.getByTestId("chat-log")).toContainText("查一下订单 1005");
-  await expect(page.getByTestId("order-card")).toBeVisible();
+  await expect(page.getByTestId("order-card").last()).toBeVisible();
 });
 
 test("新建会话与切换会话", async ({ page }) => {
