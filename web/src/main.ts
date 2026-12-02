@@ -6,6 +6,7 @@ import { router } from "./router";
 import "./styles/tokens.css";
 import "./styles/main.css";
 import "./styles/workspace.css";
+import "./styles/cards.css";
 
 const app = createApp(App);
 
