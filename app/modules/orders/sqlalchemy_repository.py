@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -110,6 +112,30 @@ class SqlAlchemyOrderRepository:
             return None
         hydrated = await self._hydrate_orders([order])
         return hydrated[0]
+
+    async def find_by_ids(
+        self, user_id: int, order_ids: Sequence[int]
+    ) -> dict[int, OrderView]:
+        """按订单主键批量查询当前用户订单，返回订单主键到只读视图的映射。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            order_ids: 待查询的订单内部主键集合；空集合直接返回空字典。
+        """
+        if not order_ids:
+            return {}
+        orders = list(
+            (
+                await self._session.scalars(
+                    select(SalesOrder).where(
+                        SalesOrder.user_id == user_id,
+                        SalesOrder.id.in_(list(order_ids)),
+                    )
+                )
+            ).all()
+        )
+        views = await self._hydrate_orders(orders)
+        return {view.order_id: view for view in views}
 
     async def find_items_by_name(self, user_id: int, hint: str) -> list[OrderItemMatch]:
         """按商品名 ILIKE 子串查询当前用户订单集中的商品行。
