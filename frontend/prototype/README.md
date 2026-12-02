@@ -4,9 +4,9 @@
 
 ## 打开方式
 
-双击 `prototype/index.html` 即可，无需安装依赖、无需起本地服务器（数据已内联进 `js/data.js`，避开 `file://` 的 fetch 限制）。
+双击 `frontend/prototype/index.html`（或本目录下的 `index.html`）即可，无需安装依赖、无需起本地服务器（数据已内联进 `js/data.js`，避开 `file://` 的 fetch 限制）。
 
-登录态、会话、消息、任务与售后状态保存在浏览器 `localStorage`（键 `asproto.v08`），刷新可恢复。若浏览器禁用了 `file://` 的 localStorage，可在项目根目录执行 `python -m http.server 8000`，然后访问 `http://localhost:8000/prototype/`。
+登录态、会话、消息、任务与售后状态保存在浏览器 `localStorage`（键 `asproto.v08`），刷新可恢复。若浏览器禁用了 `file://` 的 localStorage，可在仓库根目录执行 `python -m http.server 8000`，然后访问 `http://localhost:8000/frontend/prototype/`。
 
 ## 演示账号
 
@@ -20,7 +20,7 @@
 ## 目录
 
 ```
-prototype/
+frontend/prototype/
 ├── index.html            登录页 + 三栏工作区
 ├── css/styles.css        视觉、三栏布局、断点
 ├── js/data.js            2 个用户 + 10 笔模拟订单（字段与 data/mock-orders.json 一致；原型用 emoji，省略 image）
@@ -95,9 +95,9 @@ prototype/
 ## 自测
 
 ```bash
-node prototype/tests/data.test.js
-node prototype/tests/engine.test.js
-node prototype/tests/store.test.js
+node frontend/prototype/tests/data.test.js
+node frontend/prototype/tests/engine.test.js
+node frontend/prototype/tests/store.test.js
 ```
 
 覆盖：种子归属与品类、签收天数、链路选择、五类兜底原因、同名商品多匹配、订单号识别、意图分类、品类归一化、用户隔离、会话排序与标题、任务归属、售后状态与订单联动、自动流转剩余时间、演示重置等。

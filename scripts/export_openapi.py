@@ -1,6 +1,6 @@
 """导出 FastAPI OpenAPI 契约到仓库根目录的 `openapi.json`。
 
-用于前后端契约检查与 `packages/api-types` 类型生成；不启动服务器，
+用于前后端契约检查与 `frontend/packages/api-types` 类型生成；不启动服务器，
 直接读取应用路由与 Pydantic 模型。
 """
 

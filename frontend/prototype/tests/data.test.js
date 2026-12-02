@@ -1,7 +1,7 @@
-/* 种子数据与场景归属断言，直接运行：node prototype/tests/data.test.js */
+/* 种子数据与场景归属断言，直接运行：node frontend/prototype/tests/data.test.js */
 const data = require('../js/data.js');
 const scenarios = require('../js/scenarios.js');
-const jsonData = require('../../data/mock-orders.json');
+const jsonData = require('../../../data/mock-orders.json');
 
 let passed = 0;
 const failures = [];

@@ -29,7 +29,7 @@ export default defineConfig({
     },
     {
       command:
-        "uv run --project ../ uvicorn app.main:app --port 8000 --app-dir ../",
+        "uv run --project ../../ uvicorn app.main:app --port 8000 --app-dir ../../",
       url: "http://localhost:8000/docs",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

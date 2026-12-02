@@ -123,7 +123,7 @@ services:
 
   web:
     build:
-      context: ./web
+      context: ./frontend/web
       dockerfile: Dockerfile
     ports:
       - "5173:5173"
