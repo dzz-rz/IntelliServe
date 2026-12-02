@@ -37,8 +37,8 @@
 
 # 执行任务规则
 1. 每次执行任务时，把本次执行的代码都写到 .claude/.worktrees 这个文件夹下，在我说合并之前，不与主分支进行合并
-2. 每次开始新任务前，先从主分支把全部代码放到 .claude/.worktrees 下的独立工作区（新任务新建独立工作区，或先把现有工作区同步/重置到主分支最新提交），确认工作区代码与主分支一致后再开始执行，禁止在缺少主分支最新代码的目录中直接开发
-3. docstring 写中文，而且每个方法和类都要加上对应的docstring
+2. 每次开始新任务前，在 .claude/.worktrees 下使用独立工作区，只需把本次任务新增或修改的代码放到该工作区；不需要从主分支复制全部代码，也不需要同步/重置整个工作区。
+3. docstring 写中文，而且每个方法和类都要加上对应的docstring；函数参数也必须在 docstring 中声明，说明每个参数的名字、类型和含义，并与代码中的实际参数保持一致。
 4. 合并到主分支后，可以直接执行 git commit，提交信息由你根据本次修改的任务生成，保持简短。
 5. 代码合并到主分支并确认测试通过后，立即删除 .claude/.worktrees 下对应工作区的全部代码与 worktree 记录（git worktree remove），保持 .claude/.worktrees 为空；后续新任务按第 2 条重新创建工作区。
 6. 创建 class 及其字段时，遇到字段名无法自我解释、含义不直观的（例如 `clarification_options`、`active_task_id`、`unfinished_task_count` 这类派生字段或状态字段），必须在 class docstring 或该字段的行内注释中说明其含义、取值范围/来源和使用场景，不能只靠字段名让人猜。
@@ -52,6 +52,14 @@ class FaqTopic(StrEnum):
     REFUND_ARRIVAL = "refund_arrival"  # 退款到账：多久到账、退回到哪里
     RETURN_ADDRESS = "return_address"  # 寄回地址：退货商品寄到哪里
 ```
+
+# 插件与工具规则
+
+1. 可以使用 .claude/ccpv 下的技能（skills）、子代理（agents）和命令（commands），它们是面向 Python / FastAPI / SQLAlchemy / MySQL / Docker / Vue / TypeScript 项目的工程规范与工具，例如：
+   - skills：`python-patterns`、`python-testing`、`fastapi-patterns`、`backend-patterns`、`mysql-patterns`、`docker-patterns`、`vue-patterns`、`api-design`、`error-handling`、`security-review`
+   - agents：`python-reviewer`、`fastapi-reviewer`、`database-reviewer`、`vue-reviewer`、`security-reviewer`、`code-explorer`
+   - commands：`/python-review`、`/fastapi-review`、`/code-review`、`/test-coverage`、`/update-docs`
+2. 使用 ccpv 的规则时，若与本文件（CLAUDE.md）的规则冲突，以本文件的规则为准。
 
 # 大模型调用规则
 
