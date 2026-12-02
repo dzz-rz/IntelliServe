@@ -524,6 +524,68 @@
         }
       }
     },
+    "/api/v1/orders": {
+      "get": {
+        "tags": [
+          "订单"
+        ],
+        "summary": "List Orders",
+        "description": "分页返回当前用户订单摘要，按最近下单时间倒序。\n\n参数:\n    current_user: 当前登录用户；用于用户隔离。\n    session: 请求级数据库会话。\n    page: 页码，从 1 开始。\n    page_size: 每页数量，1–100。",
+        "operationId": "list_orders_api_v1_orders_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Page_OrderListItem__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations/{conversation_id}/tasks": {
       "get": {
         "tags": [
@@ -1337,6 +1399,39 @@
         ],
         "title": "ApiResponse[Page[ConversationSummary]]"
       },
+      "ApiResponse_Page_OrderListItem__": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Page_OrderListItem_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ApiResponse[Page[OrderListItem]]"
+      },
       "ApiResponse_Page_TaskView__": {
         "properties": {
           "code": {
@@ -1983,6 +2078,93 @@
         "title": "MessageView",
         "description": "会话消息视图；content 为卡片快照，文本消息为空。"
       },
+      "OrderItemSummary": {
+        "properties": {
+          "item_no": {
+            "type": "string",
+            "title": "Item No"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
+          },
+          "after_sales_status": {
+            "type": "string",
+            "title": "After Sales Status"
+          },
+          "after_sales_status_label": {
+            "type": "string",
+            "title": "After Sales Status Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_no",
+          "name",
+          "after_sales_status",
+          "after_sales_status_label"
+        ],
+        "title": "OrderItemSummary",
+        "description": "订单商品摘要；只包含右栏展示需要的字段，不暴露金额明细。"
+      },
+      "OrderListItem": {
+        "properties": {
+          "order_no": {
+            "type": "string",
+            "title": "Order No"
+          },
+          "order_status": {
+            "type": "string",
+            "title": "Order Status"
+          },
+          "order_status_label": {
+            "type": "string",
+            "title": "Order Status Label"
+          },
+          "total_paid": {
+            "type": "string",
+            "title": "Total Paid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "item_count": {
+            "type": "integer",
+            "title": "Item Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItemSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_no",
+          "order_status",
+          "order_status_label",
+          "total_paid",
+          "created_at",
+          "item_count"
+        ],
+        "title": "OrderListItem",
+        "description": "当前用户的一笔订单摘要；用于订单右栏列表。"
+      },
       "Page_ConversationSummary_": {
         "properties": {
           "items": {
@@ -2013,6 +2195,37 @@
           "total"
         ],
         "title": "Page[ConversationSummary]"
+      },
+      "Page_OrderListItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[OrderListItem]"
       },
       "Page_TaskView_": {
         "properties": {
