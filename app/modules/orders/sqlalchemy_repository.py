@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.orders.models import (
@@ -96,6 +96,39 @@ class SqlAlchemyOrderRepository:
         )
         orders = list((await self._session.scalars(statement)).all())
         return await self._hydrate_orders(orders)
+
+    async def list_orders(
+        self, user_id: int, offset: int, limit: int
+    ) -> list[OrderView]:
+        """分页返回当前用户订单，按最近下单时间倒序并附带商品与物流。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            offset: 跳过的订单数量，从 0 开始。
+            limit: 本页最多返回的订单数量。
+        """
+        statement = (
+            select(SalesOrder)
+            .where(SalesOrder.user_id == user_id)
+            .order_by(SalesOrder.created_at.desc(), SalesOrder.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        orders = list((await self._session.scalars(statement)).all())
+        return await self._hydrate_orders(orders)
+
+    async def count_orders(self, user_id: int) -> int:
+        """返回当前用户订单总数，用于分页。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+        """
+        statement = (
+            select(func.count())
+            .select_from(SalesOrder)
+            .where(SalesOrder.user_id == user_id)
+        )
+        return int(await self._session.scalar(statement) or 0)
 
     async def find_by_order_no(self, user_id: int, order_no: str) -> OrderView | None:
         """按订单号与用户 ID 精确查询订单；不存在或不属于该用户时返回空。"""
