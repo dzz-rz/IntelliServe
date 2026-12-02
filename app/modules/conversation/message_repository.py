@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import func, select
@@ -129,6 +130,27 @@ class MessageRepository:
                 ConversationMessage.id == message_id,
                 ConversationMessage.conversation_id == conversation_id,
             )
+        )
+
+    async def latest_task_card(
+        self, conversation_id: int, task_id: int, card_types: Sequence[str]
+    ) -> ConversationMessage | None:
+        """查询会话内某任务最新的指定类型卡片消息。
+
+        参数:
+            conversation_id: 会话内部主键；保证只在本会话内定位。
+            task_id: 卡片绑定的售后任务主键。
+            card_types: 允许的卡片类型集合，如确认卡与进度卡。
+        """
+        return await self._session.scalar(
+            select(ConversationMessage)
+            .where(
+                ConversationMessage.conversation_id == conversation_id,
+                ConversationMessage.task_id == task_id,
+                ConversationMessage.card_type.in_(list(card_types)),
+            )
+            .order_by(ConversationMessage.seq_no.desc())
+            .limit(1)
         )
 
     async def update_card(
