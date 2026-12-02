@@ -5,6 +5,7 @@ import App from "./App.vue";
 import { router } from "./router";
 import "./styles/tokens.css";
 import "./styles/main.css";
+import "./styles/workspace.css";
 
 const app = createApp(App);
 
