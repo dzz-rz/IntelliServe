@@ -34,6 +34,14 @@ export const useOrdersStore = defineStore("orders", () => {
   const hasMore = computed<boolean>(() => items.value.length < total.value);
 
   /**
+   * 请求代际；每次 reset() 自增。
+   *
+   * 异步请求返回时若代际已变化，说明账号已切换，必须丢弃结果，
+   * 防止上一个账号的订单写进当前列表。
+   */
+  let generation = 0;
+
+  /**
    * 请求指定页的订单列表。
    *
    * @param targetPage 目标页码，从 1 开始。
@@ -50,18 +58,27 @@ export const useOrdersStore = defineStore("orders", () => {
     if (loading.value || refreshing.value) {
       return;
     }
+    const requestGeneration = generation;
     loading.value = true;
     error.value = "";
     try {
       const data = await fetchPage(1);
+      if (requestGeneration !== generation) {
+        return;
+      }
       items.value = data.items;
       total.value = data.total;
       page.value = 1;
       loaded.value = true;
     } catch (cause) {
+      if (requestGeneration !== generation) {
+        return;
+      }
       error.value = cause instanceof Error ? cause.message : "订单加载失败";
     } finally {
-      loading.value = false;
+      if (requestGeneration === generation) {
+        loading.value = false;
+      }
     }
   }
 
@@ -70,19 +87,28 @@ export const useOrdersStore = defineStore("orders", () => {
     if (loading.value || refreshing.value || !hasMore.value) {
       return;
     }
+    const requestGeneration = generation;
     loading.value = true;
     error.value = "";
     try {
       const nextPage = page.value + 1;
       const data = await fetchPage(nextPage);
+      if (requestGeneration !== generation) {
+        return;
+      }
       items.value = [...items.value, ...data.items];
       total.value = data.total;
       page.value = nextPage;
       loaded.value = true;
     } catch (cause) {
+      if (requestGeneration !== generation) {
+        return;
+      }
       error.value = cause instanceof Error ? cause.message : "订单加载失败";
     } finally {
-      loading.value = false;
+      if (requestGeneration === generation) {
+        loading.value = false;
+      }
     }
   }
 
@@ -95,6 +121,7 @@ export const useOrdersStore = defineStore("orders", () => {
     if (refreshing.value || loading.value) {
       return;
     }
+    const requestGeneration = generation;
     refreshing.value = true;
     error.value = "";
     try {
@@ -103,11 +130,17 @@ export const useOrdersStore = defineStore("orders", () => {
       let latestTotal = total.value;
       for (let current = 1; current <= lastLoadedPage; current += 1) {
         const data = await fetchPage(current);
+        if (requestGeneration !== generation) {
+          return;
+        }
         collected.push(...data.items);
         latestTotal = data.total;
         if (data.items.length === 0) {
           break;
         }
+      }
+      if (requestGeneration !== generation) {
+        return;
       }
       items.value = collected;
       total.value = latestTotal;
@@ -115,14 +148,20 @@ export const useOrdersStore = defineStore("orders", () => {
       page.value = Math.min(lastLoadedPage, lastPage);
       loaded.value = true;
     } catch (cause) {
+      if (requestGeneration !== generation) {
+        return;
+      }
       error.value = cause instanceof Error ? cause.message : "订单刷新失败";
     } finally {
-      refreshing.value = false;
+      if (requestGeneration === generation) {
+        refreshing.value = false;
+      }
     }
   }
 
   /** 清空列表、分页与加载状态；退出登录或切换账号时调用。 */
   function reset(): void {
+    generation += 1;
     items.value = [];
     total.value = 0;
     page.value = 1;

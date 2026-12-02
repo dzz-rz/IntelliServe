@@ -211,6 +211,23 @@ describe("conversation store 恢复与定位", () => {
     expect(await store.ensureMessageLoaded(999)).toBe(false);
   });
 
+  it("reset 清空当前会话、消息与任务，防止退出登录后残留", async () => {
+    stubFetch([
+      response(envelope(snapshot([message(300, 30)]))),
+    ]);
+    const store = useConversationStore();
+    await store.openConversation(7);
+
+    store.reset();
+
+    expect(store.currentId).toBeNull();
+    expect(store.list).toEqual([]);
+    expect(store.messages).toEqual([]);
+    expect(store.tasks).toEqual([]);
+    expect(store.hasMoreMessages).toBe(false);
+    expect(store.oldestSeqNo).toBeNull();
+  });
+
   it("loadOlderMessages 合并历史并更新游标", async () => {
     stubFetch([
       response(

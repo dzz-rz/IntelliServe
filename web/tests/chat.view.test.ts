@@ -1012,6 +1012,42 @@ describe("对话页发送流程", () => {
     expect(wrapper.text()).toContain("原卡片刻较早，可向上滚动查看");
   });
 
+  it("卸载对话页时清空会话与订单状态", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const getResponses = [
+      response(envelope(200, { items: [summary(7)], page: 1, page_size: 20, total: 1 })),
+      response(envelope(200, snapshot(7))),
+      ordersResponse(),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(getResponses.shift()!)),
+    );
+
+    const ChatView = (await import("@/views/ChatView.vue")).default;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/c/:id", name: "chat", component: ChatView }],
+    });
+    await router.push("/c/7");
+    await router.isReady();
+    const wrapper = mount(ChatView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ConversationSidebar: true },
+      },
+    });
+    await flushPromises();
+
+    const store = useConversationStore();
+    expect(store.currentId).toBe(7);
+    wrapper.unmount();
+
+    expect(store.currentId).toBeNull();
+    expect(store.messages).toEqual([]);
+  });
+
   it("任务完成后刷新右栏订单", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

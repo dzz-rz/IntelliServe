@@ -33,6 +33,7 @@ function handleSelect(conversationId: number): void {
 
 async function handleLogout(): Promise<void> {
   emit("close");
+  store.reset();
   await auth.logout();
   await router.push({ name: "login" });
 }

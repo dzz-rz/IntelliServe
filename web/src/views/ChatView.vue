@@ -288,6 +288,13 @@ async function openTargetConversation(): Promise<void> {
 onMounted(async () => {
   try {
     await store.loadConversations();
+    // 防御登录/登出切换后残留的 currentId：新账号的列表里没有它时先清空。
+    if (
+      store.currentId !== null &&
+      !store.list.some((item) => item.conversation_id === store.currentId)
+    ) {
+      store.reset();
+    }
     await openTargetConversation();
     await orders.loadFirstPage();
   } finally {
@@ -362,6 +369,7 @@ onUnmounted(() => {
   eventsClient?.close();
   eventsClient = null;
   orders.reset();
+  store.reset();
   if (focusTimer !== null) {
     window.clearTimeout(focusTimer);
   }

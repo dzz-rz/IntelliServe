@@ -462,6 +462,22 @@ export const useConversationStore = defineStore("conversation", () => {
     return false;
   }
 
+  /**
+   * 清空当前会话状态。
+   *
+   * 退出登录或切换账号时必须调用，避免上一个账号的会话、消息与任务残留；
+   * 不删除服务端数据，只清空内存。
+   */
+  function reset(): void {
+    list.value = [];
+    currentId.value = null;
+    messages.value = [];
+    tasks.value = [];
+    hasMoreMessages.value = false;
+    oldestSeqNo.value = null;
+    loading.value = false;
+  }
+
   return {
     list,
     currentId,
@@ -471,6 +487,7 @@ export const useConversationStore = defineStore("conversation", () => {
     hasMoreMessages,
     oldestSeqNo,
     loading,
+    reset,
     loadConversations,
     openConversation,
     createConversation,

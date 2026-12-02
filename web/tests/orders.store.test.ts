@@ -136,7 +136,12 @@ describe("orders store", () => {
         }),
       ),
       response(
-        envelope({ items: [order("1001")], page: 2, page_size: 20, total: 40 }),
+        envelope({
+          items: [order("1001", { order_status: "refunded", order_status_label: "已退款" })],
+          page: 2,
+          page_size: 20,
+          total: 40,
+        }),
       ),
     ]);
     const store = useOrdersStore();
@@ -149,7 +154,9 @@ describe("orders store", () => {
       "/api/v1/orders?page=1&page_size=20",
       "/api/v1/orders?page=2&page_size=20",
     ]);
+    expect(store.items).toHaveLength(2);
     expect(store.items[0]?.order_status_label).toBe("已退款");
+    expect(store.items[1]?.order_status_label).toBe("已退款");
     expect(store.page).toBe(2);
     expect(store.refreshing).toBe(false);
   });
@@ -163,6 +170,54 @@ describe("orders store", () => {
     expect(store.error).toBe("服务异常");
     expect(store.items).toEqual([]);
     expect(store.loaded).toBe(false);
+  });
+
+  it("reset 后旧的首页响应不能写回", async () => {
+    let resolveResponse!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      resolveResponse = resolve;
+    });
+    vi.stubGlobal("fetch", vi.fn(() => pending));
+    const store = useOrdersStore();
+
+    const loading = store.loadFirstPage();
+    store.reset();
+    resolveResponse(
+      response(envelope({ items: [order("1005")], page: 1, page_size: 20, total: 1 })),
+    );
+    await loading;
+
+    expect(store.items).toEqual([]);
+    expect(store.loaded).toBe(false);
+  });
+
+  it("reset 后旧的刷新响应不能覆盖新账号订单", async () => {
+    stubFetch([
+      response(
+        envelope({ items: [order("1005")], page: 1, page_size: 20, total: 40 }),
+      ),
+      response(
+        envelope({ items: [order("1001")], page: 2, page_size: 20, total: 40 }),
+      ),
+    ]);
+    const store = useOrdersStore();
+    await store.loadFirstPage();
+    await store.loadMore();
+
+    let resolveResponse!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      resolveResponse = resolve;
+    });
+    vi.stubGlobal("fetch", vi.fn(() => pending));
+    const refreshing = store.refresh();
+    store.reset();
+    resolveResponse(
+      response(envelope({ items: [order("1005")], page: 1, page_size: 20, total: 40 })),
+    );
+    await refreshing;
+
+    expect(store.items).toEqual([]);
+    expect(store.page).toBe(1);
   });
 
   it("reset 清空全部状态", async () => {
