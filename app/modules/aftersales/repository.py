@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.types import TaskStatus
+from app.core.types import TaskStatus, TaskType
 from app.modules.aftersales.models import AfterSalesTask
 from app.modules.aftersales.state_machine import FINISHED_TASK_STATUSES
 
@@ -72,6 +72,37 @@ class TaskRepository:
                 AfterSalesTask.conversation_id == conversation_id,
             )
             .with_for_update()
+        )
+
+    async def find_unfinished_for_item(
+        self, user_id: int, order_id: int, order_item_id: int
+    ) -> AfterSalesTask | None:
+        """查询占用目标商品的最新的未完成任务，用于售后冲突话术判断。
+
+        匹配两类任务：目标商品自己的退货任务，以及该订单整单直接退款任务
+        （`order_item_id` 为空、`task_type='refund'`）。只查当前用户，避免越权。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            order_id: 目标商品所属订单主键；用于匹配整单退款任务。
+            order_item_id: 目标商品行主键；用于匹配商品级退货任务。
+        """
+        return await self._session.scalar(
+            select(AfterSalesTask)
+            .where(
+                AfterSalesTask.user_id == user_id,
+                AfterSalesTask.status.notin_(FINISHED_TASK_STATUSES),
+                or_(
+                    AfterSalesTask.order_item_id == order_item_id,
+                    and_(
+                        AfterSalesTask.task_type == TaskType.REFUND.value,
+                        AfterSalesTask.order_id == order_id,
+                        AfterSalesTask.order_item_id.is_(None),
+                    ),
+                ),
+            )
+            .order_by(AfterSalesTask.id.desc())
+            .limit(1)
         )
 
     async def get_for_update_by_id(self, task_id: int) -> AfterSalesTask | None:
