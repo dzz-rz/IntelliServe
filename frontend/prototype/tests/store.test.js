@@ -1,4 +1,4 @@
-/* localStorage 存储层断言，直接运行：node prototype/tests/store.test.js */
+/* localStorage 存储层断言，直接运行：node frontend/prototype/tests/store.test.js */
 const data = require('../js/data.js');
 const { createStore, remainingAutoAdvanceMs } = require('../js/store.js');
 

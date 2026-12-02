@@ -1,4 +1,4 @@
-/* 纯逻辑层断言，直接运行：node prototype/tests/engine.test.js */
+/* 纯逻辑层断言，直接运行：node frontend/prototype/tests/engine.test.js */
 const data = require('../js/data.js');
 const { createEngine, REASONS } = require('../js/engine.js');
 

@@ -1,7 +1,7 @@
 """M-04 售后规则引擎：纯函数判断链路、7 天资格与退款金额。
 
 无 IO、无数据库访问；订单与商品行由 M-01 读取后传入。判定顺序与
-`prototype/js/engine.js` 的 `evaluate` / `daysSinceSigned` 保持一致。
+`frontend/prototype/js/engine.js` 的 `evaluate` / `daysSinceSigned` 保持一致。
 """
 
 from __future__ import annotations

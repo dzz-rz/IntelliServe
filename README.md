@@ -2,7 +2,7 @@
 
 面向已登录顾客的智能客服：在同一个会话页面里完成商品咨询、订单查询与售后办理。售后是既有子域；本期新增商品咨询（售前 + 售后商品信息、RAG 检索、商品卡与售后衔接）。
 
-> 当前阶段：**设计与文档完成，尚未编写业务代码**。后端脚手架在根目录 `app/`（`pyproject.toml`、`tests/` 同处根目录），前端规划在 `web/`；现有售后只有设计文档、SQL schema、纯前端原型与种子数据。
+> 当前阶段：**设计与文档完成，尚未编写业务代码**。仓库按前后端拆分：后端在根目录 `app/`（`pyproject.toml`、`tests/`、`scripts/` 同处根目录），前端全部在 `frontend/`（`web/`、`packages/api-types`、`prototype/`）；现有售后只有设计文档、SQL schema、纯前端原型与种子数据。
 
 ## 文档索引
 
@@ -38,27 +38,38 @@
 | `docs/环境依赖清单.md` | 编码/运行所需的软件、依赖库、外部服务与准备顺序（按售后基线 / 商品咨询分阶段） |
 | `docs/资料库.pdf` | 商品知识语料（17 页，12 个商品；示例资料） |
 | `docs/资料库.html` | 资料库可编辑源文件 |
-| `prototype/` | 售后对话纯前端原型（v0.8，13 个演示场景） |
+| `frontend/prototype/` | 售后对话纯前端原型（v0.8，13 个演示场景） |
 | `data/mock-orders.json` | 售后演示订单 |
 | `data/mock-products.json`（规划） | 商品目录种子，待实施阶段生成 |
 | `scripts/sql/schema.sql` | 售后基线建表脚本；商品/知识表待同步 |
 
 ## 开发命令（uv + pnpm）
 
-后端依赖与命令统一由 **uv** 管理（`.python-version` 锁定 Python 3.12，`uv.lock` 锁定依赖）；
-前端由 **pnpm** 管理。根目录脚本是唯一入口：
+仓库按前后端拆分：后端在根目录，由 **uv** 管理（`.python-version` 锁定 Python 3.12，`uv.lock` 锁定依赖）；前端全部在 `frontend/`，由 **pnpm** 管理（`frontend/pnpm-workspace.yaml`、`frontend/pnpm-lock.yaml`）。
+
+### 后端（在仓库根目录执行）
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm setup` | `uv sync --frozen` 安装后端依赖 + `pnpm install` 安装前端依赖 |
-| `pnpm dev:api` | `uv run uvicorn app.main:app`（8000 端口） |
-| `pnpm dev:worker` | `uv run arq app.infra.arq.WorkerSettings` 启动 ARQ worker |
-| `pnpm dev:web` | 启动前端 Vite（5173 端口） |
-| `pnpm db:upgrade` / `pnpm db:seed` / `pnpm db:reset` | Alembic 迁移 / 演示种子 / 重置演示数据 |
-| `pnpm openapi` / `pnpm api-types` | 导出 OpenAPI / 生成前端 TS 类型 |
-| `pnpm test:api` / `pnpm test:api:all` | 后端单元测试 / 单元 + 集成 + E2E |
-| `pnpm test:web` / `pnpm e2e` | 前端 Vitest / Playwright |
-| `pnpm build:web` | 前端类型检查 + 生产构建 |
+| `uv sync --frozen` | 安装后端依赖 |
+| `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` | 启动 API（8000 端口） |
+| `uv run arq app.infra.arq.WorkerSettings` | 启动 ARQ worker |
+| `uv run alembic upgrade head` | 执行数据库迁移 |
+| `uv run python scripts/seed.py` / `uv run python scripts/reset_demo.py` | 演示种子 / 重置演示数据 |
+| `uv run python scripts/export_openapi.py` | 导出 OpenAPI 到根目录 `openapi.json` |
+| `uv run pytest tests/unit -v` | 后端单元测试 |
+| `uv run pytest tests/unit && uv run pytest tests/integration tests/e2e -m integration -v` | 后端单元 + 集成 + E2E |
+
+### 前端（在 `frontend/` 下执行）
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm install` | 安装前端依赖（含 `frontend/packages/api-types`） |
+| `pnpm dev` | 启动 Vite（5173 端口） |
+| `pnpm build` | 类型检查 + 生产构建 |
+| `pnpm test` | 前端 Vitest |
+| `pnpm e2e` | 前端 Playwright |
+| `pnpm api-types` | 调用根目录后端导出 OpenAPI，并生成前端 TS 类型 |
 
 ## 技术路线（设计层面）
 
