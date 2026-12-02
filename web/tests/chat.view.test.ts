@@ -838,4 +838,173 @@ describe("对话页发送流程", () => {
     expect(wrapper.get(".workspace").classes()).not.toContain("sidebar-open");
     expect(wrapper.findAll(".drawer-mask")).toHaveLength(1);
   });
+
+  it("任务列表卡点击继续调用恢复接口并高亮原卡片", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const taskListCard: MessageView = {
+      ...message(500, 1, "assistant", ""),
+      message_type: "card",
+      card_type: "task_list",
+      content_text: null,
+      content: {
+        tasks: [
+          {
+            task_id: 7,
+            task_type: "return",
+            task_type_label: "退货",
+            status: "pending_pickup",
+            status_label: "待寄回",
+            order_no: "1001",
+            item: null,
+            order_items: [],
+            refund_amount: "199.00",
+            is_active: false,
+          },
+        ],
+      },
+    };
+    const focusMessage = message(501, 2, "assistant", "接着刚才的退货");
+    const initialSnapshot = {
+      ...snapshot(7),
+      messages: [taskListCard, focusMessage],
+      has_more_messages: false,
+      oldest_seq_no: 1,
+    };
+    const getResponses = [
+      response(envelope(200, { items: [summary(7)], page: 1, page_size: 20, total: 1 })),
+      response(envelope(200, initialSnapshot)),
+      ordersResponse(),
+    ];
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, init });
+        if (init?.method === "POST" && url.endsWith("/resume")) {
+          return Promise.resolve(
+            response(
+              envelope(200, {
+                conversation: summary(7),
+                created_messages: [],
+                updated_messages: [],
+                tasks: [],
+                active_task_id: 7,
+                focus_message_id: 501,
+                waybill: null,
+              }),
+            ),
+          );
+        }
+        return Promise.resolve(getResponses.shift()!);
+      }),
+    );
+
+    const ChatView = (await import("@/views/ChatView.vue")).default;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/c/:id", name: "chat", component: ChatView }],
+    });
+    await router.push("/c/7");
+    await router.isReady();
+    const wrapper = mount(ChatView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ConversationSidebar: true },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="task-resume-7"]').trigger("click");
+    await flushPromises();
+
+    const resumeCall = calls.find((call) => call.url.endsWith("/resume"));
+    expect(resumeCall).toBeDefined();
+    expect(JSON.parse(String(resumeCall!.init!.body))).toEqual({ task_id: 7 });
+    expect(wrapper.get('[data-testid="message-501"]').classes()).toContain(
+      "is-focused",
+    );
+  });
+
+  it("恢复后找不到原卡片时显示提示", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const taskListCard: MessageView = {
+      ...message(600, 1, "assistant", ""),
+      message_type: "card",
+      card_type: "task_list",
+      content_text: null,
+      content: {
+        tasks: [
+          {
+            task_id: 8,
+            task_type: "return",
+            task_type_label: "退货",
+            status: "pending_pickup",
+            status_label: "待寄回",
+            order_no: "1001",
+            item: null,
+            order_items: [],
+            refund_amount: "199.00",
+            is_active: false,
+          },
+        ],
+      },
+    };
+    const initialSnapshot = {
+      ...snapshot(7),
+      messages: [taskListCard],
+      has_more_messages: false,
+      oldest_seq_no: 1,
+    };
+    const getResponses = [
+      response(envelope(200, { items: [summary(7)], page: 1, page_size: 20, total: 1 })),
+      response(envelope(200, initialSnapshot)),
+      ordersResponse(),
+      response(envelope(200, initialSnapshot)),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "POST" && url.endsWith("/resume")) {
+          return Promise.resolve(
+            response(
+              envelope(200, {
+                conversation: summary(7),
+                created_messages: [],
+                updated_messages: [],
+                tasks: [],
+                active_task_id: 8,
+                focus_message_id: 999,
+                waybill: null,
+              }),
+            ),
+          );
+        }
+        return Promise.resolve(getResponses.shift()!);
+      }),
+    );
+
+    const ChatView = (await import("@/views/ChatView.vue")).default;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/c/:id", name: "chat", component: ChatView }],
+    });
+    await router.push("/c/7");
+    await router.isReady();
+    const wrapper = mount(ChatView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ConversationSidebar: true },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="task-resume-8"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("原卡片刻较早，可向上滚动查看");
+  });
 });

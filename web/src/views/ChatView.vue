@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import type { MessageView, WaybillView } from "api-types";
+import type { CommandResult, MessageView, WaybillView } from "api-types";
 
 import { ConversationEventsClient } from "@/api/sse";
 
@@ -10,6 +10,7 @@ import CandidateCard from "@/components/cards/CandidateCard.vue";
 import ConfirmCard from "@/components/cards/ConfirmCard.vue";
 import OrderCard from "@/components/cards/OrderCard.vue";
 import ProgressCard from "@/components/cards/ProgressCard.vue";
+import TaskListCard from "@/components/cards/TaskListCard.vue";
 import WaybillModal from "@/components/cards/WaybillModal.vue";
 import WorkspaceShell from "@/components/layout/WorkspaceShell.vue";
 import OrdersPanel from "@/components/panel/OrdersPanel.vue";
@@ -51,6 +52,14 @@ const shippingTaskId = ref<number | null>(null);
 const pendingHint = ref("正在思考中...");
 /** 消息滚动容器；用于新消息与恢复定位后滚到底。 */
 const chatLogRef = ref<HTMLElement | null>(null);
+/** 需要高亮的恢复目标消息；null 表示没有高亮。 */
+const focusMessageId = ref<number | null>(null);
+/** 非阻塞提示文案；例如恢复目标超出回溯上限。 */
+const notice = ref("");
+/** 是否正在提交任务恢复请求；提交期间禁用任务卡按钮。 */
+const resuming = ref(false);
+let focusTimer: number | null = null;
+let noticeTimer: number | null = null;
 
 const currentUserName = computed<string>(
   () =>
@@ -339,6 +348,12 @@ onUnmounted(() => {
   eventsClient?.close();
   eventsClient = null;
   orders.reset();
+  if (focusTimer !== null) {
+    window.clearTimeout(focusTimer);
+  }
+  if (noticeTimer !== null) {
+    window.clearTimeout(noticeTimer);
+  }
 });
 
 /**
@@ -355,23 +370,106 @@ async function scrollToBottom(): Promise<void> {
 }
 
 /**
+ * 显示非阻塞提示，并在 4 秒后自动清除。
+ *
+ * @param text 提示文案。
+ */
+function showNotice(text: string): void {
+  notice.value = text;
+  if (noticeTimer !== null) {
+    window.clearTimeout(noticeTimer);
+  }
+  noticeTimer = window.setTimeout(() => {
+    notice.value = "";
+    noticeTimer = null;
+  }, 4000);
+}
+
+/**
+ * 处理命令结果中的恢复定位与面单。
+ *
+ * 若 `focus_message_id` 存在，则确保消息已加载并短暂高亮；加载不到时提示可向上滚动。
+ *
+ * @param result 后端命令结果。
+ */
+async function applyCommandFocus(result: CommandResult): Promise<void> {
+  if (result.waybill !== null) {
+    activeWaybill.value = result.waybill;
+  }
+  const messageId = result.focus_message_id;
+  if (messageId === null) {
+    return;
+  }
+  const found = await store.ensureMessageLoaded(messageId);
+  if (!found) {
+    showNotice("原卡片刻较早，可向上滚动查看");
+    return;
+  }
+  focusMessageId.value = messageId;
+  await nextTick();
+  const element = chatLogRef.value?.querySelector(
+    `[data-testid="message-${messageId}"]`,
+  );
+  if (element instanceof HTMLElement && typeof element.scrollIntoView === "function") {
+    element.scrollIntoView({ block: "center" });
+  }
+  if (focusTimer !== null) {
+    window.clearTimeout(focusTimer);
+  }
+  focusTimer = window.setTimeout(() => {
+    if (focusMessageId.value === messageId) {
+      focusMessageId.value = null;
+    }
+    focusTimer = null;
+  }, 1600);
+}
+
+/**
+ * 恢复指定任务并处理定位/面单。
+ *
+ * @param taskId 任务主键。
+ */
+async function handleResumeTask(taskId: number): Promise<void> {
+  if (resuming.value) {
+    return;
+  }
+  resuming.value = true;
+  sendError.value = "";
+  notice.value = "";
+  try {
+    const result = await store.resume(taskId);
+    await applyCommandFocus(result);
+    await scrollToBottom();
+  } catch (error) {
+    sendError.value =
+      error instanceof Error ? error.message : "恢复失败，请重试";
+  } finally {
+    resuming.value = false;
+  }
+}
+
+/**
  * 提交一条文本消息并维护发送状态。
  *
  * @param text 已去除首尾空白的文本。
+ * @returns 后端命令结果；请求失败时返回 null。
  */
-async function submitText(text: string): Promise<void> {
+async function submitText(text: string): Promise<CommandResult | null> {
   pendingHint.value = hintForText(text);
   sending.value = true;
   sendError.value = "";
   try {
-    await store.sendText(text);
+    const result = await store.sendText(text);
+    await applyCommandFocus(result);
     await scrollToBottom();
+    return result;
   } catch (error) {
     sendError.value = error instanceof Error ? error.message : "发送失败，请重试";
     // 用户没有输入新内容时回填，避免丢失刚发送的文字。
     if (draft.value === "") {
       draft.value = text;
     }
+    return null;
   } finally {
     sending.value = false;
   }
@@ -501,7 +599,10 @@ function closePanel(): void {
               v-for="message in store.messages"
               :key="message.message_id"
               class="chat-row"
-              :class="message.sender_type === 'user' ? 'user' : 'assistant'"
+              :class="[
+                message.sender_type === 'user' ? 'user' : 'assistant',
+                { 'is-focused': focusMessageId === message.message_id },
+              ]"
               :data-testid="`message-${message.message_id}`"
             >
               <div
@@ -558,6 +659,12 @@ function closePanel(): void {
                   @view-waybill="openWaybill(cardTaskId(message))"
                   @ship="shipTask(cardTaskId(message))"
                 />
+                <TaskListCard
+                  v-else-if="message.card_type === 'task_list'"
+                  :content="message.content ?? {}"
+                  :disabled="resuming"
+                  @resume="handleResumeTask"
+                />
                 <template v-else>
                   {{ cardPlaceholder(message) }}
                 </template>
@@ -576,6 +683,9 @@ function closePanel(): void {
         </section>
 
         <footer class="composer">
+          <p v-if="notice" class="chat-notice" data-testid="chat-notice">
+            {{ notice }}
+          </p>
           <p v-if="sendError" class="composer-error" data-testid="composer-error">
             {{ sendError }}
           </p>
