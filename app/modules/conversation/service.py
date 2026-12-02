@@ -75,6 +75,21 @@ class ConversationService:
         ]
         return Page(items=items, page=page, page_size=page_size, total=total)
 
+    async def get_summary(self, user_id: int, conversation_id: int) -> ConversationSummary:
+        """只读返回会话摘要，含活动任务与未完成任务数。
+
+        供 `conversation.updated` 事件复用，避免读取完整快照与消息列表。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            conversation_id: 会话内部主键；不存在或越权返回 404。
+        """
+        conversation = await self._require_conversation(user_id, conversation_id)
+        stats = await self._conversations.task_stats(user_id, [conversation_id])
+        return self._to_summary(
+            conversation, stats.get(conversation_id, EMPTY_TASK_STATS)
+        )
+
     async def get_snapshot(
         self, user_id: int, conversation_id: int, message_limit: int
     ) -> ConversationSnapshot:

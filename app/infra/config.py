@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     task_confirm_ttl_seconds: int = 86400
     reference_date: str = "2026-11-30"
 
+    # 模拟退货面单配置；收件人、电话与地址只用于展示，不落库。
+    waybill_carrier: str = "顺丰速运"
+    waybill_recipient_name: str = "售后仓 · 王师傅"
+    waybill_recipient_phone: str = "13800136688"
+    waybill_return_address: str = "浙江省杭州市余杭区文一西路 969 号 3 号楼"
+
     demo_mode: bool = True
     demo_reset_token: str = ""
 

@@ -8,10 +8,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.types import TaskStatus
 from app.modules.aftersales.models import AfterSalesTask
 from app.modules.aftersales.state_machine import FINISHED_TASK_STATUSES
 
@@ -51,6 +53,102 @@ class TaskRepository:
                 AfterSalesTask.conversation_id == conversation_id,
             )
         )
+
+    async def get_for_update(
+        self, user_id: int, conversation_id: int, task_id: int
+    ) -> AfterSalesTask | None:
+        """加行锁读取任务，用于状态流转前串行化并发命令。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            conversation_id: 会话内部主键；用于会话隔离。
+            task_id: 任务内部主键。
+        """
+        return await self._session.scalar(
+            select(AfterSalesTask)
+            .where(
+                AfterSalesTask.id == task_id,
+                AfterSalesTask.user_id == user_id,
+                AfterSalesTask.conversation_id == conversation_id,
+            )
+            .with_for_update()
+        )
+
+    async def get_for_update_by_id(self, task_id: int) -> AfterSalesTask | None:
+        """按任务主键加行锁读取，供 Worker / cron 全局处理使用。
+
+        参数:
+            task_id: 任务内部主键；不按用户过滤，调用方为后台任务。
+        """
+        return await self._session.scalar(
+            select(AfterSalesTask)
+            .where(AfterSalesTask.id == task_id)
+            .with_for_update()
+        )
+
+    async def list_expired_confirm(self, cutoff: datetime) -> list[AfterSalesTask]:
+        """扫描申请时间早于截止点的确认任务并加行锁，供 cron 巡检使用。
+
+        参数:
+            cutoff: 超时截止时间；`applied_at < cutoff` 视为已超过 TTL。
+        """
+        rows = await self._session.scalars(
+            select(AfterSalesTask)
+            .where(
+                AfterSalesTask.status == TaskStatus.CONFIRM.value,
+                AfterSalesTask.applied_at < cutoff,
+            )
+            .order_by(AfterSalesTask.id.asc())
+            .with_for_update()
+        )
+        return list(rows.all())
+
+    async def list_confirm_tasks(
+        self, user_id: int, conversation_id: int
+    ) -> list[AfterSalesTask]:
+        """返回会话内全部待确认任务并加行锁，供恢复时做防御性 TTL 检查。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            conversation_id: 会话内部主键；只处理当前会话。
+        """
+        rows = await self._session.scalars(
+            select(AfterSalesTask)
+            .where(
+                AfterSalesTask.user_id == user_id,
+                AfterSalesTask.conversation_id == conversation_id,
+                AfterSalesTask.status == TaskStatus.CONFIRM.value,
+            )
+            .order_by(AfterSalesTask.id.asc())
+            .with_for_update()
+        )
+        return list(rows.all())
+
+    async def apply_transition(
+        self, task: AfterSalesTask, values: dict[str, Any]
+    ) -> bool:
+        """以乐观锁执行条件更新：`WHERE id=? AND version=?` 并递增版本号。
+
+        更新成功后刷新实体，读取数据库触发器维护的最新 `updated_at`。
+        影响行数为 0 表示版本已被并发修改，调用方应重新判断当前状态。
+
+        参数:
+            task: 已加载的任务实体；读取其主键与当前版本号。
+            values: 需要写入的列与目标值；版本号由本方法自动递增。
+        """
+        current_version = task.version
+        statement = (
+            update(AfterSalesTask)
+            .where(
+                AfterSalesTask.id == task.id,
+                AfterSalesTask.version == current_version,
+            )
+            .values(**values, version=current_version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        result = await self._session.execute(statement)
+        await self._session.refresh(task)
+        return getattr(result, "rowcount", 0) == 1
 
     async def get_active(self, user_id: int, conversation_id: int) -> AfterSalesTask | None:
         """查询会话内当前活动且未完成的任务；最多返回一条。
