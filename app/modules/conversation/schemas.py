@@ -31,18 +31,6 @@ class ConversationSummary(BaseModel):
     unfinished_task_count: int = 0
 
 
-class TaskSummary(BaseModel):
-    """会话快照中的任务摘要；完整 Task DTO 由售后任务模块补齐。"""
-
-    task_id: int
-    conversation_id: int
-    task_type: str
-    status: str
-    is_active: bool
-    created_at: datetime
-    updated_at: datetime
-
-
 class MessageView(BaseModel):
     """会话消息视图；content 为卡片快照，文本消息为空。"""
 
@@ -60,13 +48,19 @@ class MessageView(BaseModel):
 
 
 class ConversationSnapshot(BaseModel):
-    """会话快照：摘要、最新消息、分页标记与全部任务。"""
+    """会话快照：摘要、最新消息、分页标记与全部任务。
+
+    字段说明：
+    - `tasks`：该会话全部任务视图（含 done / cancelled），按创建时间升序；
+      为避免 `conversation` 与 `aftersales` 模块循环导入，使用 `Any` 承载
+      `app.modules.aftersales.schemas.TaskView`，JSON 序列化行为不变。
+    """
 
     conversation: ConversationSummary
     messages: list[MessageView]
     has_more_messages: bool
     oldest_seq_no: int | None
-    tasks: list[TaskSummary]
+    tasks: list[Any] = Field(default_factory=list)
 
 
 class MessagePage(BaseModel):

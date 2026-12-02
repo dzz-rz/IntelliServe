@@ -46,7 +46,6 @@ from app.modules.conversation.schemas import (
     MessagePage,
     MessageView,
     Page,
-    TaskSummary,
 )
 from app.modules.conversation.title import make_title
 from app.modules.intent.schemas import (
@@ -144,7 +143,12 @@ class ConversationService:
         messages, has_more = await self._messages.latest_with_more(
             conversation_id, message_limit
         )
-        tasks = await self._conversations.list_tasks(user_id, conversation_id)
+        # 延迟导入避免 `conversation` 与 `aftersales` 模块循环依赖。
+        from app.modules.aftersales.service import TaskService
+
+        tasks = await TaskService(self._session).snapshot_task_views(
+            user_id, conversation_id
+        )
         return ConversationSnapshot(
             conversation=self._to_summary(
                 conversation, stats.get(conversation_id, EMPTY_TASK_STATS)
@@ -152,7 +156,7 @@ class ConversationService:
             messages=[self._to_message(message) for message in messages],
             has_more_messages=has_more,
             oldest_seq_no=messages[0].seq_no if messages else None,
-            tasks=[self._to_task_summary(task) for task in tasks],
+            tasks=tasks,
         )
 
     async def list_messages(
@@ -369,20 +373,6 @@ class ConversationService:
             created_at=message.created_at,
             updated_at=message.updated_at,
         )
-
-    @staticmethod
-    def _to_task_summary(task: AfterSalesTask) -> TaskSummary:
-        """把任务实体转换为快照中的任务摘要。"""
-        return TaskSummary(
-            task_id=task.id,
-            conversation_id=task.conversation_id,
-            task_type=task.task_type,
-            status=task.status,
-            is_active=task.is_active,
-            created_at=task.created_at,
-            updated_at=task.updated_at,
-        )
-
 
 CATEGORY_QUESTION = "您想退什么类型的商品？"
 """未定位到目标且未提品类时的助手追问文本。"""

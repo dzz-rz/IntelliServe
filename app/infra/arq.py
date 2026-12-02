@@ -14,7 +14,7 @@ from arq import create_pool, cron
 from arq.connections import ArqRedis, RedisSettings
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.events import NullEventPublisher
+from app.api.sse import EventBus
 from app.infra.config import Settings, get_settings
 from app.infra.db import async_session_factory
 from app.modules.aftersales.reconciler import cancel_expired_confirm_tasks_job
@@ -112,14 +112,20 @@ async def create_arq_pool(settings: Settings | None = None) -> ArqRedis:
 
 
 async def startup(ctx: dict[str, Any]) -> None:
-    """Worker 启动钩子：注入会话工厂、空事件发布器并创建 ARQ 连接池。
+    """Worker 启动钩子：注入会话工厂、事件总线并创建 ARQ 连接池。
+
+    Worker 与 API 共享 Redis：延迟完成任务后通过 `EventBus` 发布
+    `task.updated` / `message.updated`，持有 SSE 连接的 API 实例负责推送。
 
     参数:
         ctx: ARQ Worker 上下文；钩子写入的键供任务函数读取。
     """
+    pool = ctx.get("arq_pool")
+    if pool is None:
+        pool = await create_arq_pool()
+        ctx["arq_pool"] = pool
     ctx.setdefault("session_factory", async_session_factory)
-    ctx.setdefault("events", NullEventPublisher())
-    ctx.setdefault("arq_pool", await create_arq_pool())
+    ctx.setdefault("events", EventBus(pool))
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:

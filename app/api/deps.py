@@ -7,15 +7,19 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
+from fastapi.security import HTTPBearer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.sse import EventBus
 from app.core.errors import ApiError
 from app.infra.config import get_settings
 from app.infra.db import get_session
 from app.infra.redis import get_redis
+from app.modules.aftersales.service import TaskService
 from app.modules.auth.repository import AuthRepository, TokenStore
 from app.modules.auth.security import decode_access_token
+from app.modules.conversation.service import ConversationOrchestrator
 
 
 @dataclass(frozen=True)
@@ -97,3 +101,64 @@ def get_token_store(request: Request, redis: RedisDep) -> TokenStore:
 
 TokenStoreDep = Annotated[TokenStore, Depends(get_token_store)]
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
+
+bearer_scheme = HTTPBearer(auto_error=False, scheme_name="BearerAuth")
+"""OpenAPI 安全方案；实际令牌校验由 `get_current_user` 完成。"""
+
+
+def get_event_bus(request: Request, redis: RedisDep) -> EventBus:
+    """返回应用级事件总线；测试可通过 `app.state.event_bus` 注入。
+
+    参数:
+        request: 当前请求；读取应用状态中的事件总线。
+        redis: 请求级 Redis 客户端；首次调用时用于创建事件总线。
+    """
+    bus = getattr(request.app.state, "event_bus", None)
+    if bus is None:
+        bus = EventBus(redis)
+        request.app.state.event_bus = bus
+    return bus
+
+
+EventBusDep = Annotated[EventBus, Depends(get_event_bus)]
+
+
+def get_task_service(
+    request: Request, session: SessionDep, events: EventBusDep
+) -> TaskService:
+    """构建售后任务服务；测试可通过 `app.state.task_service_factory` 注入。
+
+    参数:
+        request: 当前请求；读取可选的测试工厂。
+        session: 请求级数据库会话。
+        events: 事件总线；服务状态变化时向 SSE 推送。
+    """
+    factory = getattr(request.app.state, "task_service_factory", None)
+    if factory is not None:
+        return factory(session, events)
+    return TaskService(session, events=events)
+
+
+TaskServiceDep = Annotated[TaskService, Depends(get_task_service)]
+
+
+def get_orchestrator(
+    request: Request, session: SessionDep, events: EventBusDep
+) -> ConversationOrchestrator:
+    """构建会话编排器；测试可注入确定性意图服务或自定义工厂。
+
+    参数:
+        request: 当前请求；读取 `app.state.intent_service` 与可选工厂。
+        session: 请求级数据库会话。
+        events: 事件总线；命令产生的消息与任务变化通过 SSE 推送。
+    """
+    factory = getattr(request.app.state, "orchestrator_factory", None)
+    if factory is not None:
+        return factory(session, events)
+    intent_service = getattr(request.app.state, "intent_service", None)
+    return ConversationOrchestrator(
+        session, intent_service=intent_service, events=events
+    )
+
+
+OrchestratorDep = Annotated[ConversationOrchestrator, Depends(get_orchestrator)]
