@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from app.core.types import ItemAfterSalesStatus, OrderStatus, TaskStatus, TaskType
 
 ORDER_STATUS_LABELS: dict[str, str] = {
@@ -58,6 +60,13 @@ FINISHED_TASK_STATUSES: frozenset[str] = frozenset(
     {TaskStatus.DONE.value, TaskStatus.CANCELLED.value}
 )
 """任务终态集合：done 与 cancelled 不再占用唯一约束，也不能恢复。"""
+
+RETURN_PROGRESS_STEPS: tuple[tuple[str, str], ...] = (
+    (TaskStatus.PENDING_PICKUP.value, TASK_STATUS_LABELS[TaskStatus.PENDING_PICKUP.value]),
+    (TaskStatus.MERCHANT.value, TASK_STATUS_LABELS[TaskStatus.MERCHANT.value]),
+    (TaskStatus.DONE.value, TASK_STATUS_LABELS[TaskStatus.DONE.value]),
+)
+"""退货进度卡时间线节点：待寄回 → 待商家收货 → 已退款；用于组装 timeline。"""
 
 ACTION_CONFIRM_RETURN = "confirm_return"
 """确认退货动作：仅活动且状态为 confirm 的退货任务可用。"""
@@ -114,3 +123,43 @@ def allowed_actions(task_type: str, status: str, is_active: bool) -> list[str]:
     if not is_active and not is_finished(status):
         actions.append(ACTION_RESUME)
     return actions
+
+
+def check_confirm_ttl(applied_at: datetime, now: datetime, ttl_seconds: int) -> bool:
+    """判断确认任务是否已超过 TTL；严格大于 TTL 才视为超时。
+
+    参数:
+        applied_at: 任务申请时间（UTC，带时区）。
+        now: 当前时间（UTC，带时区）；由 TaskService 的 now_provider 提供。
+        ttl_seconds: 确认任务有效期秒数，来自 `TASK_CONFIRM_TTL_SECONDS`。
+    """
+    return now - applied_at > timedelta(seconds=ttl_seconds)
+
+
+def build_return_timeline(status: str) -> list[dict[str, str]]:
+    """组装退货进度卡时间线节点状态，对应 04 §9.9.6。
+
+    已完成节点为 `done`，当前节点为 `current`，后续节点为 `pending`；
+    任务已退款（done）时全部节点均为 `done`。
+
+    参数:
+        status: 当前任务状态；进度卡只会出现在 pending_pickup 及之后。
+    """
+    codes = [code for code, _label in RETURN_PROGRESS_STEPS]
+    if status == TaskStatus.DONE.value:
+        current_index = len(RETURN_PROGRESS_STEPS)
+    elif status in codes:
+        current_index = codes.index(status)
+    else:
+        current_index = 0
+
+    timeline: list[dict[str, str]] = []
+    for index, (code, label) in enumerate(RETURN_PROGRESS_STEPS):
+        if index < current_index:
+            state = "done"
+        elif index == current_index:
+            state = "current"
+        else:
+            state = "pending"
+        timeline.append({"code": code, "label": label, "state": state})
+    return timeline

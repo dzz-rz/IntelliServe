@@ -1,20 +1,28 @@
-"""M-05 售后任务服务：创建、挂起、列表与恢复。
+"""M-05 售后任务服务：创建、挂起、恢复、状态流转、取消与面单。
 
-任务创建在调用方事务内完成：锁定会话 → 校验归属 → 挂起原活动任务 →
-插入新任务 → 回写商品售后状态 → 插入确认卡消息，全程不提交事务。
+所有写方法在调用方事务内完成，不提交事务；状态流转使用 `version` 乐观锁。
 本模块不重新判断售后资格与金额，链路和退款金额由 M-04 规则层决定。
+ARQ 延迟任务只在内存队列登记，由调用方在事务提交后冲刷入队。
 """
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.core.types import CardType, ItemAfterSalesStatus, TaskStatus, TaskType
+from app.core.events import EventPublisher, NullEventPublisher
+from app.core.types import (
+    CardType,
+    ItemAfterSalesStatus,
+    OrderStatus,
+    TaskStatus,
+    TaskType,
+)
 from app.infra.config import get_settings
 from app.modules.aftersales.models import AfterSalesTask
 from app.modules.aftersales.repository import (
@@ -37,13 +45,17 @@ from app.modules.aftersales.state_machine import (
     TASK_STATUS_LABELS,
     TASK_TYPE_LABELS,
     allowed_actions,
+    build_return_timeline,
+    check_confirm_ttl,
 )
 from app.modules.conversation.message_repository import MessageRepository
 from app.modules.conversation.repository import ConversationRepository
+from app.modules.conversation.schemas import MessageView
 from app.modules.conversation.service import ConversationService
-from app.modules.orders.models import SalesOrderItem
+from app.modules.orders.models import SalesOrder, SalesOrderItem
 from app.modules.orders.repository import OrderItemView, OrderView
 from app.modules.orders.sqlalchemy_repository import SqlAlchemyOrderRepository
+from app.modules.orders.waybill import WaybillView, generate_waybill
 from app.modules.policy.engine import days_since_signed
 
 FOCUS_CARD_TYPES: tuple[str, ...] = (
@@ -66,20 +78,63 @@ RESUME_EMPTY_TEXT = "现在没有可以恢复的任务。"
 """会话内没有未完成任务时的恢复提示。"""
 
 
+class TaskExpiredError(ApiError):
+    """确认任务已超时取消；调用方必须先提交事务再返回该错误。
+
+    `persist_before_response=True` 表示异常抛出前，当前事务内已经写入取消
+    状态与商品释放；若调用方直接回滚或未提交就返回 409，取消将不会生效。
+    """
+
+    persist_before_response = True
+    """标记调用方需先提交当前事务，再向客户端返回 409。"""
+
+    def __init__(self) -> None:
+        """构造固定的 409（任务已超时取消）业务异常。"""
+        super().__init__(409, "任务已超时取消")
+
+
 class TaskService:
     """M-05 售后任务服务；所有写方法不提交事务，由调用方控制提交边界。"""
 
-    def __init__(self, session: AsyncSession, reference_date: date | None = None) -> None:
-        """绑定仓储与服务依赖。
+    def __init__(
+        self,
+        session: AsyncSession,
+        reference_date: date | None = None,
+        *,
+        now_provider: Callable[[], datetime] | None = None,
+        events: EventPublisher | None = None,
+        auto_advance_ms: int | None = None,
+        confirm_ttl_seconds: int | None = None,
+    ) -> None:
+        """绑定仓储、时间源、事件发布器与业务参数。
 
         参数:
             session: 请求级异步数据库会话。
             reference_date: 签收自然日计算的基准日；为空时读取配置
                 `Settings.reference_date`（默认 2026-11-30），与 M-04 保持一致。
+            now_provider: 当前时间提供函数；为空时使用 `datetime.now(UTC)`，
+                测试可注入固定时钟以验证 TTL 边界与时间戳。
+            events: 会话事件发布器；为空时使用丢弃事件的 `NullEventPublisher`。
+            auto_advance_ms: 「我已寄出」后自动完成延迟毫秒数；为空时读取
+                `Settings.auto_advance_ms`（默认 5000）。
+            confirm_ttl_seconds: 确认任务有效期秒数；为空时读取
+                `Settings.task_confirm_ttl_seconds`（默认 86400）。
         """
+        settings = get_settings()
         self._session = session
+        self._settings = settings
         self._reference_date = (
-            reference_date or date.fromisoformat(get_settings().reference_date)
+            reference_date or date.fromisoformat(settings.reference_date)
+        )
+        self._now_provider = now_provider or (lambda: datetime.now(UTC))
+        self._events: EventPublisher = events or NullEventPublisher()
+        self._auto_advance_ms = (
+            settings.auto_advance_ms if auto_advance_ms is None else auto_advance_ms
+        )
+        self._confirm_ttl_seconds = (
+            settings.task_confirm_ttl_seconds
+            if confirm_ttl_seconds is None
+            else confirm_ttl_seconds
         )
         self._conversations = ConversationRepository(session)
         self._messages = MessageRepository(session)
@@ -107,7 +162,7 @@ class TaskService:
         if target is None or item.order_id != fresh_order.order_id:
             raise self._not_found("商品不存在或无权访问")
 
-        now = datetime.now(UTC)
+        now = self._now()
         await self._suspend_active_task(user_id, conversation_id, now)
         task = await self._tasks.insert(
             AfterSalesTask(
@@ -147,7 +202,7 @@ class TaskService:
         """
         fresh_order = await self._lock_and_validate_order(user_id, conversation_id, order)
 
-        now = datetime.now(UTC)
+        now = self._now()
         await self._suspend_active_task(user_id, conversation_id, now)
         task = await self._tasks.insert(
             AfterSalesTask(
@@ -187,9 +242,7 @@ class TaskService:
         conversation = await self._conversations.get_for_update(user_id, conversation_id)
         if conversation is None:
             raise self._not_found("会话不存在或无权访问")
-        task = await self._suspend_active_task(
-            user_id, conversation_id, datetime.now(UTC)
-        )
+        task = await self._suspend_active_task(user_id, conversation_id, self._now())
         if task is None:
             return None
         order = await self._require_order_for_task(user_id, task)
@@ -218,9 +271,9 @@ class TaskService:
     ) -> ResumeResult:
         """恢复会话内的售后任务。
 
-        传 `task_id` 时恢复指定任务；不传时按未完成任务数量决定：0 个返回
-        提示文本、1 个直接恢复、多个生成任务列表卡且不切换活动任务。
-        恢复范围仅限当前会话，不跨会话查找。
+        传 `task_id` 时恢复指定任务；不传时先取消当前会话所有确认超时任务，
+        再按剩余未完成任务数量决定：0 个返回提示文本、1 个直接恢复、多个生成
+        任务列表卡且不切换活动任务。恢复范围仅限当前会话，不跨会话查找。
 
         参数:
             user_id: 当前用户内部主键。
@@ -234,6 +287,7 @@ class TaskService:
         if task_id is not None:
             return await self._resume_one(user_id, conversation_id, task_id)
 
+        await self._cancel_expired_confirm_in_conversation(user_id, conversation_id)
         tasks = await self._tasks.list_tasks(
             user_id, conversation_id, LIST_STATUS_UNFINISHED
         )
@@ -264,14 +318,25 @@ class TaskService:
     ) -> ResumeResult:
         """恢复单个任务；已是活动任务时幂等返回且不新增消息。
 
+        恢复前对 `confirm` 任务做防御性 TTL 检查：已超时则先取消并抛
+        `TaskExpiredError`，由调用方提交事务后返回 409。
+
         参数:
             user_id: 当前用户内部主键。
             conversation_id: 会话内部主键。
             task_id: 需要恢复的任务主键。
         """
-        task = await self._tasks.get(user_id, conversation_id, task_id)
+        task = await self._tasks.get_for_update(user_id, conversation_id, task_id)
         if task is None:
             raise self._not_found("任务不存在或无权访问")
+        if task.status == TaskStatus.CANCELLED.value:
+            raise ApiError(409, "任务已超时取消")
+        if (
+            task.status == TaskStatus.CONFIRM.value
+            and check_confirm_ttl(task.applied_at, self._now(), self._confirm_ttl_seconds)
+        ):
+            await self.cancel_task(task)
+            raise TaskExpiredError()
         if task.status in FINISHED_TASK_STATUSES:
             raise ApiError(409, "任务状态冲突")
         order = await self._require_order_for_task(user_id, task)
@@ -284,7 +349,7 @@ class TaskService:
                 focus_message_id=focus_message_id,
             )
 
-        await self._suspend_active_task(user_id, conversation_id, datetime.now(UTC))
+        await self._suspend_active_task(user_id, conversation_id, self._now())
         task = await self._tasks.activate(task)
         message = await self._conversation_service.append_assistant_text(
             user_id, conversation_id, self._resume_text(task, order)
@@ -294,6 +359,614 @@ class TaskService:
             task=self._to_task_view(task, order),
             created_message=message,
             focus_message_id=focus_message_id,
+        )
+
+    async def confirm_return(
+        self, user_id: int, conversation_id: int, task_id: int, reason: str
+    ) -> TaskView:
+        """确认退货：生成运单、进入待寄回并创建进度卡。
+
+        状态幂等：已离开 `confirm` 且原因为相同原因时返回当前任务，不重复
+        生成运单或消息；原因不同返回 409。`cancelled` 为终态。防御性 TTL
+        超时时，先在当前事务内取消任务并抛出 `TaskExpiredError`。
+
+        参数:
+            user_id: 当前用户内部主键。
+            conversation_id: 会话内部主键。
+            task_id: 需要确认的退货任务主键。
+            reason: 退货原因代码，必须属于 `RETURN_REASON_LABELS`。
+        """
+        if reason not in RETURN_REASON_LABELS:
+            raise ApiError(400, "退货原因不合法")
+
+        task = await self._tasks.get_for_update(user_id, conversation_id, task_id)
+        if task is None:
+            raise self._not_found("任务不存在或无权访问")
+        if task.task_type != TaskType.RETURN.value:
+            raise ApiError(400, "任务类型不匹配")
+        if task.status == TaskStatus.CANCELLED.value:
+            raise ApiError(409, "任务已超时取消")
+
+        now = self._now()
+        if task.status == TaskStatus.CONFIRM.value:
+            if check_confirm_ttl(task.applied_at, now, self._confirm_ttl_seconds):
+                await self.cancel_task(task)
+                raise TaskExpiredError()
+        elif task.status in (
+            TaskStatus.PENDING_PICKUP.value,
+            TaskStatus.MERCHANT.value,
+            TaskStatus.DONE.value,
+        ):
+            order = await self._require_order_for_task(user_id, task)
+            if task.return_reason == reason:
+                return self._to_task_view(task, order)
+            raise ApiError(409, "任务状态冲突")
+        else:
+            raise ApiError(409, "任务状态冲突")
+
+        if not task.is_active:
+            raise ApiError(409, "任务未激活")
+
+        order = await self._require_order_for_task(user_id, task)
+        target = self._find_order_item_by_id(order, task.order_item_id)
+        if target is None:
+            raise ApiError(409, "退货商品不存在")
+
+        waybill = generate_waybill(
+            task_id=task.id,
+            carrier=self._settings.waybill_carrier,
+            recipient_name=self._settings.waybill_recipient_name,
+            recipient_phone=self._settings.waybill_recipient_phone,
+            return_address=self._settings.waybill_return_address,
+            order_no=order.order_no,
+            item=self._to_product_ref(order.order_no, target),
+            generated_at=now,
+        )
+        updated = await self._tasks.apply_transition(
+            task,
+            {
+                "status": TaskStatus.PENDING_PICKUP.value,
+                "return_reason": reason,
+                "confirmed_at": now,
+                "waybill_no": waybill.waybill_no,
+                "waybill_barcode": waybill.waybill_barcode,
+                "is_active": True,
+                "suspended_at": None,
+            },
+        )
+        if not updated:
+            raise ApiError(409, "任务状态冲突")
+
+        fresh_order = await self._reload_order(user_id, order.order_no)
+        message = await self._conversation_service.append_card(
+            user_id,
+            conversation_id,
+            CardType.PROGRESS.value,
+            self._build_progress_content(task, fresh_order),
+            task_id=task.id,
+        )
+        await self._publish_task_updated(task, fresh_order)
+        await self._publish_message(conversation_id, "message.created", message)
+        await self._publish_conversation_updated(user_id, conversation_id)
+        return self._to_task_view(task, fresh_order)
+
+    async def confirm_refund(
+        self, user_id: int, conversation_id: int, task_id: int
+    ) -> TaskView:
+        """确认直接退款：任务完成、整单退款并创建退款进度卡。
+
+        `done` 状态幂等返回当前任务；`cancelled` 终态返回 409；防御性 TTL
+        超时时先取消并抛出 `TaskExpiredError`。
+
+        参数:
+            user_id: 当前用户内部主键。
+            conversation_id: 会话内部主键。
+            task_id: 需要确认的直接退款任务主键。
+        """
+        task = await self._tasks.get_for_update(user_id, conversation_id, task_id)
+        if task is None:
+            raise self._not_found("任务不存在或无权访问")
+        if task.task_type != TaskType.REFUND.value:
+            raise ApiError(400, "任务类型不匹配")
+        if task.status == TaskStatus.CANCELLED.value:
+            raise ApiError(409, "任务已超时取消")
+
+        now = self._now()
+        if task.status == TaskStatus.CONFIRM.value:
+            if check_confirm_ttl(task.applied_at, now, self._confirm_ttl_seconds):
+                await self.cancel_task(task)
+                raise TaskExpiredError()
+        elif task.status == TaskStatus.DONE.value:
+            order = await self._require_order_for_task(user_id, task)
+            return self._to_task_view(task, order)
+        else:
+            raise ApiError(409, "任务状态冲突")
+
+        if not task.is_active:
+            raise ApiError(409, "任务未激活")
+
+        order = await self._require_order_for_task(user_id, task)
+        updated = await self._tasks.apply_transition(
+            task,
+            {
+                "status": TaskStatus.DONE.value,
+                "confirmed_at": now,
+                "refunded_at": now,
+                "is_active": False,
+                "suspended_at": None,
+            },
+        )
+        if not updated:
+            raise ApiError(409, "任务状态冲突")
+
+        await self._refund_all_order_items(order.order_id, now)
+        await self._set_order_status(order.order_id, OrderStatus.REFUNDED.value)
+        fresh_order = await self._reload_order(user_id, order.order_no)
+        message = await self._conversation_service.append_card(
+            user_id,
+            conversation_id,
+            CardType.PROGRESS.value,
+            self._build_progress_content(task, fresh_order),
+            task_id=task.id,
+        )
+        await self._publish_task_updated(task, fresh_order)
+        await self._publish_message(conversation_id, "message.created", message)
+        await self._publish_conversation_updated(user_id, conversation_id)
+        return self._to_task_view(task, fresh_order)
+
+    async def ship(self, user_id: int, conversation_id: int, task_id: int) -> TaskView:
+        """「我已寄出」：退货任务进入待商家收货并登记自动完成延迟任务。
+
+        `merchant` / `done` 状态幂等返回当前任务，不重复更新进度卡或入队。
+        延迟任务只在 `session.info` 登记，由调用方在事务提交后冲刷入队。
+
+        参数:
+            user_id: 当前用户内部主键。
+            conversation_id: 会话内部主键。
+            task_id: 需要寄出的退货任务主键。
+        """
+        task = await self._tasks.get_for_update(user_id, conversation_id, task_id)
+        if task is None:
+            raise self._not_found("任务不存在或无权访问")
+        if task.task_type != TaskType.RETURN.value:
+            raise ApiError(400, "任务类型不匹配")
+        if task.status == TaskStatus.CANCELLED.value:
+            raise ApiError(409, "任务已超时取消")
+        if task.status in (TaskStatus.MERCHANT.value, TaskStatus.DONE.value):
+            order = await self._require_order_for_task(user_id, task)
+            return self._to_task_view(task, order)
+        if (
+            task.status
+            in (TaskStatus.CONFIRM.value, TaskStatus.PENDING_PICKUP.value)
+            and not task.is_active
+        ):
+            raise ApiError(409, "任务未激活")
+        if task.status != TaskStatus.PENDING_PICKUP.value:
+            raise ApiError(409, "任务状态冲突")
+
+        order = await self._require_order_for_task(user_id, task)
+        now = self._now()
+        updated = await self._tasks.apply_transition(
+            task,
+            {
+                "status": TaskStatus.MERCHANT.value,
+                "shipped_at": now,
+            },
+        )
+        if not updated:
+            raise ApiError(409, "任务状态冲突")
+
+        progress = await self._messages.latest_task_card(
+            conversation_id, task.id, (CardType.PROGRESS.value,)
+        )
+        if progress is None:
+            raise ApiError(409, "任务状态冲突")
+        fresh_order = await self._reload_order(user_id, order.order_no)
+        message = await self._conversation_service.update_progress_card(
+            user_id,
+            conversation_id,
+            progress.id,
+            self._build_progress_content(task, fresh_order),
+        )
+        conversation = await self._conversations.get_for_update(user_id, conversation_id)
+        if conversation is None:
+            raise self._not_found("会话不存在或无权访问")
+        conversation.last_message_at = now
+        await self._session.flush()
+        await self._session.refresh(conversation)
+        self._schedule_auto_advance(task.id)
+        await self._publish_task_updated(task, fresh_order)
+        await self._publish_message(conversation_id, "message.updated", message)
+        await self._publish_conversation_updated(user_id, conversation_id)
+        return self._to_task_view(task, fresh_order)
+
+    async def get_waybill(
+        self, user_id: int, conversation_id: int, task_id: int
+    ) -> WaybillView:
+        """返回退货面单；退款任务返回 400，未生成面单返回 409。
+
+        参数:
+            user_id: 当前用户内部主键。
+            conversation_id: 会话内部主键。
+            task_id: 需要读取面单的退货任务主键。
+        """
+        task = await self._tasks.get(user_id, conversation_id, task_id)
+        if task is None:
+            raise self._not_found("任务不存在或无权访问")
+        if task.task_type != TaskType.RETURN.value:
+            raise ApiError(400, "任务类型不匹配")
+        if (
+            task.status
+            not in (
+                TaskStatus.PENDING_PICKUP.value,
+                TaskStatus.MERCHANT.value,
+                TaskStatus.DONE.value,
+            )
+            or task.confirmed_at is None
+            or task.waybill_no is None
+            or task.waybill_barcode is None
+        ):
+            raise ApiError(409, "面单尚未生成")
+
+        order = await self._require_order_for_task(user_id, task)
+        target = self._find_order_item_by_id(order, task.order_item_id)
+        if target is None:
+            raise ApiError(409, "退货商品不存在")
+        return generate_waybill(
+            task_id=task.id,
+            carrier=self._settings.waybill_carrier,
+            recipient_name=self._settings.waybill_recipient_name,
+            recipient_phone=self._settings.waybill_recipient_phone,
+            return_address=self._settings.waybill_return_address,
+            order_no=order.order_no,
+            item=self._to_product_ref(order.order_no, target),
+            generated_at=task.confirmed_at,
+            waybill_no=task.waybill_no,
+        )
+
+    async def complete_merchant(self, task_id: int) -> TaskView:
+        """Worker 入口：把待商家收货任务推进为已退款，并联动商品与订单。
+
+        非 `merchant` 状态（含 `done`）幂等返回当前任务，不重复退款、不重复
+        更新进度卡或发布事件。调用方负责提交事务。
+
+        参数:
+            task_id: 需要自动完成的退货任务主键；后台任务不按用户过滤。
+        """
+        task = await self._tasks.get_for_update_by_id(task_id)
+        if task is None:
+            raise ApiError(404, "任务不存在")
+        order = await self._require_order_for_task(task.user_id, task)
+        if task.status != TaskStatus.MERCHANT.value:
+            return self._to_task_view(task, order)
+
+        now = self._now()
+        updated = await self._tasks.apply_transition(
+            task,
+            {
+                "status": TaskStatus.DONE.value,
+                "refunded_at": now,
+                "is_active": False,
+                "suspended_at": None,
+            },
+        )
+        if not updated:
+            fresh_order = await self._require_order_for_task(task.user_id, task)
+            return self._to_task_view(task, fresh_order)
+
+        await self._refund_target_item(task.order_item_id, now)
+        if await self._all_order_items_refunded(task.order_id):
+            await self._set_order_status(task.order_id, OrderStatus.REFUNDED.value)
+        fresh_order = await self._reload_order(task.user_id, order.order_no)
+        progress = await self._messages.latest_task_card(
+            task.conversation_id, task.id, (CardType.PROGRESS.value,)
+        )
+        message = None
+        if progress is not None:
+            message = await self._conversation_service.update_progress_card(
+                task.user_id,
+                task.conversation_id,
+                progress.id,
+                self._build_progress_content(task, fresh_order),
+            )
+        await self._publish_task_updated(task, fresh_order)
+        if message is not None:
+            await self._publish_message(
+                task.conversation_id, "message.updated", message
+            )
+        await self._publish_conversation_updated(task.user_id, task.conversation_id)
+        return self._to_task_view(task, fresh_order)
+
+    async def cancel_task(self, task: AfterSalesTask) -> TaskView:
+        """取消确认任务并释放仍为售后中的商品；不新增消息。
+
+        已取消任务幂等返回当前任务；非 `confirm` 状态返回 409。取消只释放
+        `in_service` 商品，已 `refunded` 商品及其时间不变，订单状态不变。
+        发布 `task.updated` 与 `conversation.updated`。
+
+        参数:
+            task: 已通过归属校验并加锁的确认任务实体；调用方负责事务边界。
+        """
+        order = await self._require_order_for_task(task.user_id, task)
+        if task.status == TaskStatus.CANCELLED.value:
+            return self._to_task_view(task, order)
+        if task.status != TaskStatus.CONFIRM.value:
+            raise ApiError(409, "任务状态冲突")
+
+        now = self._now()
+        updated = await self._tasks.apply_transition(
+            task,
+            {
+                "status": TaskStatus.CANCELLED.value,
+                "cancelled_at": now,
+                "is_active": False,
+                "suspended_at": None,
+            },
+        )
+        if not updated:
+            fresh_order = await self._require_order_for_task(task.user_id, task)
+            return self._to_task_view(task, fresh_order)
+
+        await self._release_items(task)
+        fresh_order = await self._reload_order(task.user_id, order.order_no)
+        await self._publish_task_updated(task, fresh_order)
+        await self._publish_conversation_updated(task.user_id, task.conversation_id)
+        return self._to_task_view(task, fresh_order)
+
+    def _now(self) -> datetime:
+        """返回当前时间；统一经由 `now_provider`，便于测试注入固定时钟。"""
+        return self._now_provider()
+
+    def _schedule_auto_advance(self, task_id: int) -> None:
+        """在会话内存队列登记自动完成任务，不直接入队。
+
+        延迟导入避免 `app.infra.arq` 与 Worker 之间的模块循环依赖。
+
+        参数:
+            task_id: 需要自动完成的售后任务主键；重复登记自动去重。
+        """
+        from app.infra.arq import schedule_auto_advance
+
+        schedule_auto_advance(self._session, task_id)
+
+    async def _cancel_expired_confirm_in_conversation(
+        self, user_id: int, conversation_id: int
+    ) -> None:
+        """取消当前会话内所有已超过 TTL 的确认任务。
+
+        参数:
+            user_id: 当前用户内部主键。
+            conversation_id: 会话内部主键；只处理当前会话。
+        """
+        tasks = await self._tasks.list_confirm_tasks(user_id, conversation_id)
+        now = self._now()
+        for task in tasks:
+            if check_confirm_ttl(task.applied_at, now, self._confirm_ttl_seconds):
+                await self.cancel_task(task)
+
+    async def _refund_all_order_items(self, order_id: int, refunded_at: datetime) -> None:
+        """把订单全部商品置为已退款并写入退款时间。
+
+        参数:
+            order_id: 订单内部主键。
+            refunded_at: 退款完成时间。
+        """
+        await self._session.execute(
+            update(SalesOrderItem)
+            .where(SalesOrderItem.order_id == order_id)
+            .values(
+                after_sales_status=ItemAfterSalesStatus.REFUNDED.value,
+                refunded_at=refunded_at,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+    async def _refund_target_item(
+        self, order_item_id: int | None, refunded_at: datetime
+    ) -> None:
+        """把退货任务目标商品置为已退款；已退款商品不覆盖退款时间。
+
+        参数:
+            order_item_id: 目标商品行主键；退货任务必填。
+            refunded_at: 退款完成时间。
+        """
+        if order_item_id is None:
+            return
+        await self._session.execute(
+            update(SalesOrderItem)
+            .where(
+                SalesOrderItem.id == order_item_id,
+                SalesOrderItem.after_sales_status
+                != ItemAfterSalesStatus.REFUNDED.value,
+            )
+            .values(
+                after_sales_status=ItemAfterSalesStatus.REFUNDED.value,
+                refunded_at=refunded_at,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+    async def _set_order_status(self, order_id: int, status: str) -> None:
+        """更新订单状态，不触碰其他订单字段。
+
+        参数:
+            order_id: 订单内部主键。
+            status: 目标订单状态代码，如 refunded。
+        """
+        await self._session.execute(
+            update(SalesOrder)
+            .where(SalesOrder.id == order_id)
+            .values(status=status)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def _all_order_items_refunded(self, order_id: int) -> bool:
+        """判断订单是否已不存在非退款状态的商品。
+
+        参数:
+            order_id: 订单内部主键。
+        """
+        remaining = await self._session.scalar(
+            select(func.count())
+            .select_from(SalesOrderItem)
+            .where(
+                SalesOrderItem.order_id == order_id,
+                SalesOrderItem.after_sales_status
+                != ItemAfterSalesStatus.REFUNDED.value,
+            )
+        )
+        return int(remaining or 0) == 0
+
+    async def _release_items(self, task: AfterSalesTask) -> None:
+        """取消任务时释放仍为售后中的商品；已退款商品不回收。
+
+        退货任务只释放目标商品；直接退款任务释放整单仍在售后的商品。
+
+        参数:
+            task: 已取消的售后任务实体。
+        """
+        statement = update(SalesOrderItem).where(
+            SalesOrderItem.after_sales_status
+            == ItemAfterSalesStatus.IN_SERVICE.value
+        )
+        if task.task_type == TaskType.RETURN.value:
+            statement = statement.where(SalesOrderItem.id == task.order_item_id)
+        else:
+            statement = statement.where(SalesOrderItem.order_id == task.order_id)
+        await self._session.execute(
+            statement.values(
+                after_sales_status=ItemAfterSalesStatus.NONE.value
+            ).execution_options(synchronize_session=False)
+        )
+
+    def _build_progress_content(
+        self, task: AfterSalesTask, order: OrderView
+    ) -> dict[str, Any]:
+        """组装售后进度卡内容（04 §9.9.6）；进度卡只在任务确认后创建。
+
+        退货变体展示目标商品、原因、运单与三段时间线；退款变体展示整单
+        商品、无原因/运单/时间线。时间统一为 ISO 8601 UTC 字符串。
+
+        参数:
+            task: 当前售后任务实体，状态已更新。
+            order: 回写商品状态后重新读取的订单视图。
+        """
+        content: dict[str, Any] = {
+            "task_id": task.id,
+            "task_type": task.task_type,
+            "status": task.status,
+            "status_label": TASK_STATUS_LABELS.get(task.status, task.status),
+            "order_no": order.order_no,
+            "refund_amount": self._format_amount(task.refund_amount),
+            "applied_at": self._iso_utc(task.applied_at),
+            "confirmed_at": self._iso_utc(task.confirmed_at),
+            "shipped_at": self._iso_utc(task.shipped_at),
+            "refunded_at": self._iso_utc(task.refunded_at),
+        }
+        if task.task_type == TaskType.RETURN.value:
+            target = self._find_order_item_by_id(order, task.order_item_id)
+            if target is None:
+                raise ApiError(409, "退货商品不存在")
+            reason: dict[str, str] | None = None
+            if task.return_reason is not None:
+                reason = {
+                    "code": task.return_reason,
+                    "label": RETURN_REASON_LABELS.get(
+                        task.return_reason, task.return_reason
+                    ),
+                }
+            auto_advance_at: str | None = None
+            if (
+                task.status == TaskStatus.MERCHANT.value
+                and task.shipped_at is not None
+            ):
+                auto_advance_at = self._iso_utc(
+                    task.shipped_at
+                    + timedelta(milliseconds=self._auto_advance_ms)
+                )
+            content.update(
+                {
+                    "item": self._to_product_ref(order.order_no, target).model_dump(),
+                    "order_items": [],
+                    "return_reason": reason,
+                    "waybill_no": task.waybill_no,
+                    "auto_advance_at": auto_advance_at,
+                    "timeline": build_return_timeline(task.status),
+                }
+            )
+        else:
+            content.update(
+                {
+                    "item": None,
+                    "order_items": [
+                        self._to_product_ref(order.order_no, item).model_dump()
+                        for item in order.items
+                    ],
+                    "return_reason": None,
+                    "waybill_no": None,
+                    "auto_advance_at": None,
+                    "timeline": None,
+                }
+            )
+        return content
+
+    @staticmethod
+    def _iso_utc(value: datetime | None) -> str | None:
+        """把带时区时间格式化为 ISO 8601 UTC 字符串（以 Z 结尾）。
+
+        参数:
+            value: 需要格式化的时间；为空时返回空。
+        """
+        if value is None:
+            return None
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+    async def _publish_task_updated(
+        self, task: AfterSalesTask, order: OrderView
+    ) -> None:
+        """发布 `task.updated` 事件，负载为最新任务视图。
+
+        参数:
+            task: 状态已更新的任务实体。
+            order: 任务关联订单的最新只读视图。
+        """
+        view = self._to_task_view(task, order)
+        await self._events.publish(
+            task.conversation_id,
+            {"type": "task.updated", "task": view.model_dump(mode="json")},
+        )
+
+    async def _publish_message(
+        self, conversation_id: int, event_type: str, message: MessageView
+    ) -> None:
+        """发布 `message.created` 或 `message.updated` 事件。
+
+        参数:
+            conversation_id: 消息所属会话内部主键。
+            event_type: 事件类型，创建消息用 message.created，原位更新用 message.updated。
+            message: 最新消息视图。
+        """
+        await self._events.publish(
+            conversation_id,
+            {"type": event_type, "message": message.model_dump(mode="json")},
+        )
+
+    async def _publish_conversation_updated(
+        self, user_id: int, conversation_id: int
+    ) -> None:
+        """发布 `conversation.updated` 事件，负载为最新会话摘要。
+
+        参数:
+            user_id: 当前用户内部主键；用于会话隔离。
+            conversation_id: 会话内部主键。
+        """
+        summary = await self._conversation_service.get_summary(user_id, conversation_id)
+        await self._events.publish(
+            conversation_id,
+            {
+                "type": "conversation.updated",
+                "conversation": summary.model_dump(mode="json"),
+            },
         )
 
     async def _lock_and_validate_order(
