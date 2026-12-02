@@ -162,6 +162,8 @@ async function confirmTask(
       }
     } else {
       await store.confirmRefund(taskId);
+      // 直接退款会立即把订单置为已退款，右栏同步刷新。
+      void orders.refresh();
     }
     confirmedTaskIds.value = [...confirmedTaskIds.value, taskId];
   } catch (error) {
@@ -307,6 +309,18 @@ watch(
   () => store.messages.length,
   () => {
     void scrollToBottom();
+  },
+);
+
+watch(
+  () => store.tasks.map((task) => `${task.task_id}:${task.status}`).join(","),
+  (next, previous) => {
+    if (!orders.loaded || next === previous) {
+      return;
+    }
+    if (next.includes(":done") || next.includes(":cancelled")) {
+      void orders.refresh();
+    }
   },
 );
 

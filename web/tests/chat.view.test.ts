@@ -18,7 +18,10 @@ import type {
   ConversationSummary,
   MessageView,
   OrderListItem,
+  TaskView,
 } from "api-types";
+
+import { useConversationStore } from "@/stores/conversation.store";
 
 /** 构造统一响应封装。 */
 function envelope<T>(code: number, data: T, message = ""): ApiEnvelope<T> {
@@ -563,6 +566,7 @@ describe("对话页发送流程", () => {
       response(envelope(200, { items: [summary(7)], page: 1, page_size: 20, total: 1 })),
       response(envelope(200, snapshot(7))),
       ordersResponse(),
+      ordersResponse(),
     ];
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     const refundCard: MessageView = {
@@ -1006,5 +1010,79 @@ describe("对话页发送流程", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("原卡片刻较早，可向上滚动查看");
+  });
+
+  it("任务完成后刷新右栏订单", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const getResponses = [
+      response(envelope(200, { items: [summary(7)], page: 1, page_size: 20, total: 1 })),
+      response(envelope(200, snapshot(7))),
+      ordersResponse(),
+      ordersResponse(),
+    ];
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push({ url });
+        return Promise.resolve(getResponses.shift()!);
+      }),
+    );
+
+    const ChatView = (await import("@/views/ChatView.vue")).default;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/c/:id", name: "chat", component: ChatView }],
+    });
+    await router.push("/c/7");
+    await router.isReady();
+    mount(ChatView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ConversationSidebar: true },
+      },
+    });
+    await flushPromises();
+
+    const doneTask: TaskView = {
+      task_id: 7,
+      conversation_id: 7,
+      task_type: "return",
+      task_type_label: "退货",
+      status: "done",
+      status_label: "已退款",
+      order_no: "1001",
+      item_no: "1001-1",
+      item: null,
+      order_items: [],
+      refund_amount: "199.00",
+      return_reason: null,
+      waybill_no: null,
+      waybill_barcode: null,
+      applied_at: "2026-11-30T06:10:00Z",
+      confirmed_at: "2026-11-30T06:20:00Z",
+      shipped_at: "2026-11-30T06:30:00Z",
+      refunded_at: "2026-11-30T06:30:05Z",
+      cancelled_at: null,
+      is_active: true,
+      suspended_at: null,
+      updated_at: "2026-11-30T06:30:05Z",
+      allowed_actions: [],
+    };
+    const store = useConversationStore();
+    store.applyTaskEvent({
+      event_id: "evt_1",
+      event_type: "task.updated",
+      conversation_id: 7,
+      occurred_at: "2026-11-30T06:30:05Z",
+      payload: { task: doneTask },
+    });
+    await flushPromises();
+
+    expect(
+      calls.filter((call) => call.url.startsWith("/api/v1/orders")),
+    ).toHaveLength(2);
   });
 });
