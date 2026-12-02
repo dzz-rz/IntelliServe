@@ -568,6 +568,12 @@ class TaskService:
             progress.id,
             self._build_progress_content(task, fresh_order),
         )
+        conversation = await self._conversations.get_for_update(user_id, conversation_id)
+        if conversation is None:
+            raise self._not_found("会话不存在或无权访问")
+        conversation.last_message_at = now
+        await self._session.flush()
+        await self._session.refresh(conversation)
         self._schedule_auto_advance(task.id)
         await self._publish_task_updated(task, fresh_order)
         await self._publish_message(conversation_id, "message.updated", message)

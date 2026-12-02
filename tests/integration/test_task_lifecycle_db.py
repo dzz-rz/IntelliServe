@@ -11,17 +11,18 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.infra.arq import flush_auto_advance_jobs, pending_auto_advance_task_ids
 from app.modules.aftersales.models import AfterSalesTask
 from app.modules.aftersales.reconciler import cancel_expired_confirm_tasks
+from app.modules.aftersales.repository import TaskRepository
 from app.modules.aftersales.schemas import TaskView
 from app.modules.aftersales.service import TaskExpiredError, TaskService
 from app.modules.auth.models import AppUser
-from app.modules.conversation.models import ConversationMessage
+from app.modules.conversation.models import Conversation, ConversationMessage
 from app.modules.conversation.service import ConversationService
 from app.modules.orders.models import SalesOrder, SalesOrderItem
 from app.modules.orders.repository import OrderItemView, OrderView
@@ -326,7 +327,7 @@ async def test_confirm_refund_moves_to_done_and_refunds_whole_order(
 async def test_ship_updates_progress_in_place_and_queues_auto_advance(
     db_session: AsyncSession, seeded: dict[str, int]
 ) -> None:
-    """已寄出：进度卡原位更新、只入队一次，事务提交后可一次性冲刷队列。"""
+    """已寄出：进度卡原位更新、会话时间刷新、只入队一次，提交后可冲刷队列。"""
     user_id = seeded["demo1"]
     conversation_id = await _create_conversation(db_session, user_id)
     order = await _load_order(db_session, user_id, "1001")
@@ -338,6 +339,16 @@ async def test_ship_updates_progress_in_place_and_queues_auto_advance(
     )
     await service.confirm_return(user_id, conversation_id, created.task_id, "no_reason")
     progress_before = await _latest_progress(db_session, conversation_id, created.task_id)
+    conversation = await db_session.get(Conversation, conversation_id)
+    assert conversation is not None
+    stale_last_message_at = NOW - timedelta(hours=1)
+    conversation.last_message_at = stale_last_message_at
+    await db_session.flush()
+    before_summary = await ConversationService(db_session).get_summary(
+        user_id, conversation_id
+    )
+    assert before_summary.last_message_at == stale_last_message_at
+    await db_session.commit()
     events.events.clear()
 
     view = await service.ship(user_id, conversation_id, created.task_id)
@@ -359,6 +370,20 @@ async def test_ship_updates_progress_in_place_and_queues_auto_advance(
     assert [step["state"] for step in content["timeline"]] == ["done", "current", "pending"]
     assert pending_auto_advance_task_ids(db_session) == [created.task_id]
     assert events.types == ["task.updated", "message.updated", "conversation.updated"]
+
+    after_summary = await ConversationService(db_session).get_summary(
+        user_id, conversation_id
+    )
+    assert after_summary.last_message_at == NOW
+    assert after_summary.updated_at > before_summary.updated_at
+    assert (
+        events.events[2][1]["conversation"]["last_message_at"]
+        == "2026-12-01T06:20:00Z"
+    )
+    assert (
+        events.events[2][1]["conversation"]["updated_at"]
+        == after_summary.model_dump(mode="json")["updated_at"]
+    )
 
     message_count = await _message_count(db_session, conversation_id)
     events.events.clear()
@@ -769,3 +794,251 @@ async def test_cron_cancels_only_expired_confirm_tasks_and_is_idempotent(
         await cancel_expired_confirm_tasks(now=NOW, session=db_session, events=events) == []
     )
     assert events.types == []
+
+
+async def test_confirm_refund_ttl_one_second_before_expiry_succeeds(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """直接退款在 TTL-1 秒时仍可确认并进入 done。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1005")
+    clock = [NOW - timedelta(seconds=TTL_SECONDS - 1)]
+    service = _service(db_session, lambda: clock[0])
+
+    created = await service.create_refund_task(user_id, conversation_id, order)
+    clock[0] = NOW
+
+    view = await service.confirm_refund(user_id, conversation_id, created.task_id)
+    assert view.status == "done"
+
+
+async def test_confirm_refund_ttl_expired_cancels_and_releases_items(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """直接退款超过 TTL：取消任务、释放整单商品、订单状态不变，提交后生效。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1005")
+    clock = [NOW - timedelta(seconds=TTL_SECONDS + 1)]
+    events = FakePublisher()
+    service = _service(db_session, lambda: clock[0], events)
+
+    created = await service.create_refund_task(user_id, conversation_id, order)
+    clock[0] = NOW
+
+    with pytest.raises(TaskExpiredError) as expired:
+        await service.confirm_refund(user_id, conversation_id, created.task_id)
+    assert expired.value.status_code == 409
+    assert expired.value.message == "任务已超时取消"
+    assert TaskExpiredError.persist_before_response is True
+
+    await db_session.commit()
+    task = await _reload_task(db_session, created.task_id)
+    assert task.status == "cancelled"
+    assert task.cancelled_at is not None
+    assert task.is_active is False
+    assert task.suspended_at is None
+    assert task.confirmed_at is None
+    assert task.refunded_at is None
+
+    db_item = await db_session.get(
+        SalesOrderItem, _find_item(order, "1005-1").item_id
+    )
+    assert db_item is not None
+    assert db_item.after_sales_status == "none"
+    db_order = await db_session.get(SalesOrder, order.order_id)
+    assert db_order is not None
+    assert db_order.status == "in_transit"
+    assert events.types == ["task.updated", "conversation.updated"]
+
+    await _reset(db_session)
+
+
+async def test_resume_task_ttl_one_second_before_expiry_restores(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """带 task_id 的恢复在 TTL-1 秒时仍可把挂起任务恢复为活动任务。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1001")
+    clock = [NOW - timedelta(seconds=TTL_SECONDS - 1)]
+    service = _service(db_session, lambda: clock[0])
+
+    created = await service.create_return_task(
+        user_id, conversation_id, order, _find_item(order, "1001-1")
+    )
+    await service.suspend_active(user_id, conversation_id)
+    clock[0] = NOW
+
+    result = await service.resume(user_id, conversation_id, created.task_id)
+    assert result.kind == "restored"
+    assert result.task is not None
+    assert result.task.is_active is True
+
+
+async def test_resume_task_ttl_expired_cancels_and_does_not_activate(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """带 task_id 的恢复超过 TTL：取消任务、不恢复、不新增消息，提交后生效。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1001")
+    clock = [NOW - timedelta(seconds=TTL_SECONDS + 1)]
+    events = FakePublisher()
+    service = _service(db_session, lambda: clock[0], events)
+
+    created = await service.create_return_task(
+        user_id, conversation_id, order, _find_item(order, "1001-1")
+    )
+    await service.suspend_active(user_id, conversation_id)
+    message_count = await _message_count(db_session, conversation_id)
+    clock[0] = NOW
+
+    with pytest.raises(TaskExpiredError) as expired:
+        await service.resume(user_id, conversation_id, created.task_id)
+    assert expired.value.status_code == 409
+    assert expired.value.message == "任务已超时取消"
+
+    await db_session.commit()
+    task = await _reload_task(db_session, created.task_id)
+    assert task.status == "cancelled"
+    assert task.is_active is False
+    assert task.suspended_at is None
+    assert task.cancelled_at is not None
+    assert task.confirmed_at is None
+    assert await _message_count(db_session, conversation_id) == message_count
+    assert events.types == ["task.updated", "conversation.updated"]
+
+    await _reset(db_session)
+
+
+async def test_resume_without_task_id_cancels_expired_then_returns_empty(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """不带 task_id 的恢复先取消超时任务，再按无任务返回提示文本。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1001")
+    item = _find_item(order, "1001-1")
+    clock = [NOW - timedelta(seconds=TTL_SECONDS + 1)]
+    events = FakePublisher()
+    service = _service(db_session, lambda: clock[0], events)
+
+    created = await service.create_return_task(user_id, conversation_id, order, item)
+    message_count = await _message_count(db_session, conversation_id)
+    clock[0] = NOW
+
+    result = await service.resume(user_id, conversation_id, None)
+    assert result.kind == "empty"
+    assert result.created_message is not None
+    assert result.created_message.content_text == "现在没有可以恢复的任务。"
+
+    await db_session.commit()
+    task = await _reload_task(db_session, created.task_id)
+    assert task.status == "cancelled"
+    assert task.is_active is False
+    assert task.cancelled_at is not None
+    db_item = await db_session.get(SalesOrderItem, item.item_id)
+    assert db_item is not None
+    assert db_item.after_sales_status == "none"
+    assert await _message_count(db_session, conversation_id) == message_count + 1
+    assert events.types == ["task.updated", "conversation.updated"]
+
+    await _reset(db_session)
+
+
+async def test_worker_complete_multi_item_return_keeps_order_status(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """多商品订单只退一件时，目标商品退款但订单保持原状态（不是 refunded）。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1001")
+    service = _service(db_session, _fixed(NOW))
+
+    created = await service.create_return_task(
+        user_id, conversation_id, order, _find_item(order, "1001-1")
+    )
+    await service.confirm_return(user_id, conversation_id, created.task_id, "no_reason")
+    await service.ship(user_id, conversation_id, created.task_id)
+    view = await service.complete_merchant(created.task_id)
+
+    assert view.status == "done"
+    db_session.expire_all()
+    target = await db_session.get(
+        SalesOrderItem, _find_item(order, "1001-1").item_id
+    )
+    assert target is not None
+    assert target.after_sales_status == "refunded"
+    other = await db_session.get(
+        SalesOrderItem, _find_item(order, "1001-2").item_id
+    )
+    assert other is not None
+    assert other.after_sales_status == "none"
+    db_order = await db_session.get(SalesOrder, order.order_id)
+    assert db_order is not None
+    assert db_order.status == "signed"
+
+
+async def test_task_view_updated_at_is_fresh_after_transition(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """状态流转后 TaskView.updated_at 必须晚于流转前，供 SSE task.updated 合并。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1001")
+    service = _service(db_session, _fixed(NOW))
+
+    created = await service.create_return_task(
+        user_id, conversation_id, order, _find_item(order, "1001-1")
+    )
+    created_updated_at = created.updated_at
+    await db_session.commit()
+
+    view = await service.confirm_return(
+        user_id, conversation_id, created.task_id, "no_reason"
+    )
+    assert view.updated_at > created_updated_at
+
+    await _reset(db_session)
+
+
+async def test_apply_transition_version_conflict_does_not_overwrite(
+    db_session: AsyncSession, seeded: dict[str, int]
+) -> None:
+    """乐观锁冲突：期望版本已过期时更新 0 行，不覆盖并发写入的状态与版本。"""
+    user_id = seeded["demo1"]
+    conversation_id = await _create_conversation(db_session, user_id)
+    order = await _load_order(db_session, user_id, "1001")
+    service = _service(db_session, _fixed(NOW))
+
+    created = await service.create_return_task(
+        user_id, conversation_id, order, _find_item(order, "1001-1")
+    )
+    repository = TaskRepository(db_session)
+    task = await repository.get_for_update(user_id, conversation_id, created.task_id)
+    assert task is not None
+    stale_version = task.version
+
+    await db_session.execute(
+        update(AfterSalesTask)
+        .where(AfterSalesTask.id == task.id)
+        .values(
+            status="cancelled",
+            cancelled_at=NOW,
+            is_active=False,
+            suspended_at=None,
+            version=stale_version + 1,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+    updated = await repository.apply_transition(
+        task, {"is_active": False, "suspended_at": NOW}
+    )
+
+    assert updated is False
+    assert task.version == stale_version + 1
+    assert task.status == "cancelled"
+    assert task.cancelled_at is not None
