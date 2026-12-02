@@ -452,8 +452,10 @@ async function handleResumeTask(taskId: number): Promise<void> {
   notice.value = "";
   try {
     const result = await store.resume(taskId);
-    await applyCommandFocus(result);
+    // 先回到底部，再由 applyCommandFocus 把目标卡片滚到视野中间；
+    // 反过来会在定位后又被滚到底部覆盖。
     await scrollToBottom();
+    await applyCommandFocus(result);
   } catch (error) {
     sendError.value =
       error instanceof Error ? error.message : "恢复失败，请重试";
@@ -474,8 +476,9 @@ async function submitText(text: string): Promise<CommandResult | null> {
   sendError.value = "";
   try {
     const result = await store.sendText(text);
-    await applyCommandFocus(result);
+    // 先回到底部，再由 applyCommandFocus 把恢复目标卡片滚到视野中间。
     await scrollToBottom();
+    await applyCommandFocus(result);
     return result;
   } catch (error) {
     sendError.value = error instanceof Error ? error.message : "发送失败，请重试";
