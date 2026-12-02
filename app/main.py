@@ -17,6 +17,7 @@ from app.api.routers.auth import router as auth_router
 from app.api.routers.conversations import router as conversations_router
 from app.api.routers.demo import router as demo_router
 from app.api.routers.events import router as events_router
+from app.api.routers.orders import router as orders_router
 from app.api.routers.tasks import router as tasks_router
 from app.api.sse import EventBus
 from app.core.errors import (
@@ -96,6 +97,7 @@ app.add_exception_handler(InterfaceError, service_unavailable_handler)  # type: 
 app.add_exception_handler(Exception, unhandled_exception_handler)  # type: ignore[arg-type]
 app.include_router(auth_router)
 app.include_router(conversations_router)
+app.include_router(orders_router)
 app.include_router(tasks_router)
 app.include_router(events_router)
 app.include_router(demo_router)

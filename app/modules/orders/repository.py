@@ -115,6 +115,26 @@ class OrderRepository(Protocol):
         """按最近下单时间倒序返回当前用户的订单（含商品行与物流）。"""
         ...
 
+    async def list_orders(
+        self, user_id: int, offset: int, limit: int
+    ) -> list[OrderView]:
+        """分页返回当前用户订单，按最近下单时间倒序。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            offset: 跳过的订单数量，从 0 开始。
+            limit: 本页最多返回的订单数量。
+        """
+        ...
+
+    async def count_orders(self, user_id: int) -> int:
+        """返回当前用户订单总数，用于分页。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+        """
+        ...
+
     async def find_by_order_no(self, user_id: int, order_no: str) -> OrderView | None:
         """按订单号与用户 ID 精确查询订单（含商品行与物流）。"""
         ...
