@@ -19,14 +19,20 @@ async function login(page: Page, username: string, password: string): Promise<vo
   await expect(page.getByTestId("conversation-sidebar")).toBeVisible();
 }
 
-test("demo1 登录后进入对话页并显示欢迎语", async ({ page }) => {
+test("demo1 登录后进入三栏对话页并可点选订单", async ({ page }) => {
   await login(page, DEMO1.username, DEMO1.password);
 
   // 登录成功跳转到 / 或 /c/:id
   await expect(page.getByTestId("chat-log")).toBeVisible();
-  // 无会话时自动新建并显示欢迎语（首屏只有欢迎语，无快捷按钮/订单列表）
   await expect(page.getByTestId("welcome-message")).toContainText("售后助手");
   await expect(page).toHaveURL(/\/c\/\d+/);
+
+  // 右栏「我的订单」可点选，并发送查订单文本
+  await expect(page.getByTestId("orders-panel")).toBeVisible();
+  await expect(page.getByTestId("order-row-1005")).toBeVisible();
+  await page.getByTestId("order-row-1005").click();
+  await expect(page.getByTestId("chat-log")).toContainText("查一下订单 1005");
+  await expect(page.getByTestId("order-card")).toBeVisible();
 });
 
 test("新建会话与切换会话", async ({ page }) => {
@@ -68,18 +74,6 @@ test("刷新页面恢复当前会话（refresh → /auth/me → 会话快照）"
   // access token 只存内存：localStorage 不应包含任何 token
   const stored = await page.evaluate(() => JSON.stringify(window.localStorage));
   expect(stored).not.toContain("token");
-});
-
-test("右栏我的订单可点选并发送查询", async ({ page }) => {
-  await login(page, DEMO1.username, DEMO1.password);
-
-  await expect(page.getByTestId("conversation-sidebar")).toBeVisible();
-  await expect(page.getByTestId("orders-panel")).toBeVisible();
-  await expect(page.getByTestId("order-row-1005")).toBeVisible();
-
-  await page.getByTestId("order-row-1005").click();
-  await expect(page.getByTestId("chat-log")).toContainText("查一下订单 1005");
-  await expect(page.getByTestId("order-card")).toBeVisible();
 });
 
 test("demo2 看不到 demo1 的会话", async ({ browser }) => {
