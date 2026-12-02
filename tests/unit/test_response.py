@@ -83,12 +83,13 @@ def test_not_found_copy_guides_with_examples(service: ResponseService) -> None:
     assert "订单" in text
 
 
+@pytest.mark.parametrize("order_no", ["1001", "1002"])
 def test_freight_with_insurance_is_borne_by_merchant(
-    service: ResponseService, sample_orders: dict[str, object]
+    service: ResponseService, sample_orders: dict[str, object], order_no: str
 ) -> None:
-    """有运费险的订单，寄回运费由商家承担。"""
-    text = service.faq("freight", order=sample_orders["1001"])
-    assert "1001" in text
+    """有运费险的订单（1001 / 1002），寄回运费由商家承担。"""
+    text = service.faq("freight", order=sample_orders[order_no])
+    assert order_no in text
     assert "商家承担" in text
     assert "运费" in text
 
