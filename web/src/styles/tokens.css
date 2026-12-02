@@ -1,0 +1,29 @@
+/* 正式前端设计变量：从最终原型提取的浅色电商视觉基线。 */
+:root {
+  --brand: #2563eb;
+  --brand-2: #3b82f6;
+  --brand-deep: #1d4ed8;
+  --brand-soft: #eef4ff;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --line: #e5e9f0;
+  --line-soft: #eef1f6;
+  --bg: #f4f7fc;
+  --card: #ffffff;
+  --ok: #15803d;
+  --ok-soft: #e8f7ee;
+  --warn: #b45309;
+  --warn-soft: #fff4e5;
+  --info: #1d4ed8;
+  --info-soft: #e8f1ff;
+  --danger: #dc2626;
+  --radius-card: 16px;
+  --radius-lg: 24px;
+  --radius-md: 12px;
+  --radius-sm: 10px;
+  --shadow-card: 0 8px 24px -12px rgba(15, 23, 42, 0.18);
+  --shadow-shell: 0 30px 80px -40px rgba(15, 23, 42, 0.35);
+  --font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+}
