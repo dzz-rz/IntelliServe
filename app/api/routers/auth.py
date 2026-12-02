@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Security
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
@@ -11,8 +11,10 @@ from app.api.deps import (
     RedisDep,
     SessionDep,
     TokenStoreDep,
+    bearer_scheme,
     require_same_origin,
 )
+from app.api.schemas import ApiResponse
 from app.core.errors import ApiError, error_body, request_id_of, success_body
 from app.infra.config import get_settings
 from app.infra.redis import check_rate_limit
@@ -67,7 +69,7 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-@router.post("/login")
+@router.post("/login", response_model=ApiResponse[LoginData])
 async def login(
     payload: LoginRequest,
     request: Request,
@@ -99,7 +101,11 @@ async def login(
     return response
 
 
-@router.post("/refresh", dependencies=[Depends(require_same_origin)])
+@router.post(
+    "/refresh",
+    dependencies=[Depends(require_same_origin)],
+    response_model=ApiResponse[RefreshData],
+)
 async def refresh(
     request: Request,
     session: SessionDep,
@@ -152,7 +158,11 @@ async def logout(
     return response
 
 
-@router.get("/me")
+@router.get(
+    "/me",
+    dependencies=[Security(bearer_scheme)],
+    response_model=ApiResponse[MeData],
+)
 async def me(current_user: CurrentUserDep) -> JSONResponse:
     """返回当前登录用户信息。"""
     return JSONResponse(

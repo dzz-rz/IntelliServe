@@ -24,6 +24,17 @@ _request_id_ctx: ContextVar[str] = ContextVar("request_id", default="")
 _FIELD_LABELS = {
     "username": "用户名",
     "password": "密码",
+    "text": "消息内容",
+    "reason": "退货原因",
+    "message_id": "消息 ID",
+    "row_id": "候选行",
+    "task_id": "任务 ID",
+    "conversation_id": "会话 ID",
+    "page": "页码",
+    "page_size": "每页数量",
+    "before_seq": "消息序号",
+    "limit": "数量",
+    "confirm": "确认参数",
 }
 
 _HTTP_MESSAGES = {
@@ -118,6 +129,18 @@ def _validation_message(field: str, error: dict[str, Any]) -> str:
         return f"{label}长度不能少于 {error_context.get('min_length')} 个字符"
     if error_type == "string_too_long":
         return f"{label}长度不能超过 {error_context.get('max_length')} 个字符"
+    if error_type == "greater_than_equal":
+        return f"{label}必须大于等于 {error_context.get('ge')}"
+    if error_type == "less_than_equal":
+        return f"{label}必须小于等于 {error_context.get('le')}"
+    if error_type == "literal_error":
+        if field == "reason":
+            return "退货原因不合法"
+        return f"{label}取值不合法"
+    if error_type in ("int_parsing", "int_type"):
+        return f"{label}必须是整数"
+    if error_type == "string_pattern_mismatch":
+        return f"{label}格式不正确"
     return str(error.get("msg", "参数不合法"))
 
 

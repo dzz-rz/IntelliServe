@@ -142,6 +142,11 @@ class TaskService:
         self._orders = SqlAlchemyOrderRepository(session)
         self._conversation_service = ConversationService(session)
 
+    @property
+    def auto_advance_ms(self) -> int:
+        """返回「我已寄出」后的自动完成延迟毫秒数。"""
+        return self._auto_advance_ms
+
     async def create_return_task(
         self,
         user_id: int,
@@ -265,6 +270,57 @@ class TaskService:
             raise self._not_found("会话不存在或无权访问")
         tasks = await self._tasks.list_tasks(user_id, conversation_id, status)
         return await self._views_for_tasks(user_id, tasks)
+
+    async def get_task(
+        self, user_id: int, conversation_id: int, task_id: int
+    ) -> TaskView:
+        """读取单个任务详情；任务不存在、越权或跨会话返回 404。
+
+        参数:
+            user_id: 当前用户内部主键。
+            conversation_id: 会话内部主键；任务必须属于该会话。
+            task_id: 任务内部主键。
+        """
+        task = await self._tasks.get(user_id, conversation_id, task_id)
+        if task is None:
+            raise self._not_found("任务不存在或无权访问")
+        order = await self._require_order_for_task(user_id, task)
+        return self._to_task_view(task, order)
+
+    async def snapshot_task_views(
+        self, user_id: int, conversation_id: int
+    ) -> list[TaskView]:
+        """按创建时间升序返回会话全部任务视图，供会话快照使用。
+
+        参数:
+            user_id: 当前用户内部主键；用于用户隔离。
+            conversation_id: 会话内部主键。
+        """
+        conversation = await self._conversations.get(user_id, conversation_id)
+        if conversation is None:
+            raise self._not_found("会话不存在或无权访问")
+        tasks = await self._conversations.list_tasks(user_id, conversation_id)
+        return await self._views_for_tasks(user_id, tasks)
+
+    async def latest_progress_message(
+        self, user_id: int, conversation_id: int, task_id: int
+    ) -> MessageView | None:
+        """返回任务最近一张进度卡消息视图；不存在时返回空。
+
+        参数:
+            user_id: 当前用户内部主键；用于会话归属校验。
+            conversation_id: 会话内部主键。
+            task_id: 售后任务主键。
+        """
+        conversation = await self._conversations.get(user_id, conversation_id)
+        if conversation is None:
+            raise self._not_found("会话不存在或无权访问")
+        message = await self._messages.latest_task_card(
+            conversation_id, task_id, (CardType.PROGRESS.value,)
+        )
+        if message is None:
+            return None
+        return ConversationService._to_message(message)
 
     async def resume(
         self, user_id: int, conversation_id: int, task_id: int | None
