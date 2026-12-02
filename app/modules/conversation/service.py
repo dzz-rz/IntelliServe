@@ -386,6 +386,12 @@ ORDER_CANDIDATE_TITLE = "找到多笔订单，先确认是哪一笔"
 RECENT_ORDERS_TEXT = "您想查询哪一笔订单？下面是您最近的订单。"
 """订单查询未指定目标时，在最近订单候选卡之前展示的提示文本。"""
 
+SELECTION_QUERY_TEXT = "查询{name}的订单信息"
+"""查询候选点选后自动生成的用户消息模板；name 为候选行商品名摘要。"""
+
+SELECTION_AFTER_SALES_TEXT = "我要退{name}"
+"""售后候选点选后自动生成的用户消息模板；name 为候选行商品名。"""
+
 CONVERSATION_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
 """会话级进程内串行锁，键为 `(事件循环 ID, 会话 ID)`。
 
@@ -694,6 +700,16 @@ class ConversationOrchestrator:
         mode = content.get("mode")
         order_no = str(row.get("order_no") or "")
 
+        # 点选动作本身没有文本输入，补一条用户消息回显顾客的选择，
+        # 保证刷新历史时也能看到“为什么会出现这张卡片”。
+        created.append(
+            await self._conversation_service.append_user_text(
+                user_id,
+                conversation_id,
+                self._selection_user_text(mode, row),
+            )
+        )
+
         if mode == ResolutionMode.QUERY.value:
             active = await self._task_service.suspend_active(
                 user_id, conversation_id
@@ -722,6 +738,21 @@ class ConversationOrchestrator:
         return await self._finish(
             user_id, conversation_id, created, updated, tasks, None, None
         )
+
+    @staticmethod
+    def _selection_user_text(mode: Any, row: dict[str, Any]) -> str:
+        """生成候选点选后回显给顾客的用户消息文本。
+
+        参数:
+            mode: 候选卡模式；`query` 为查询候选，其余按售后候选处理。
+            row: 候选卡行原始 JSON，需包含 `name` 或 `order_no`。
+        返回:
+            用于追加为用户消息的中文文本；商品名缺失时退化为订单号。
+        """
+        name = str(row.get("name") or row.get("order_no") or "").strip()
+        if mode == ResolutionMode.QUERY.value:
+            return SELECTION_QUERY_TEXT.format(name=name)
+        return SELECTION_AFTER_SALES_TEXT.format(name=name)
 
     async def _apply_after_sales(
         self,

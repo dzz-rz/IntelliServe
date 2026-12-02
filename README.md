@@ -43,6 +43,23 @@
 | `data/mock-products.json`（规划） | 商品目录种子，待实施阶段生成 |
 | `scripts/sql/schema.sql` | 售后基线建表脚本；商品/知识表待同步 |
 
+## 开发命令（uv + pnpm）
+
+后端依赖与命令统一由 **uv** 管理（`.python-version` 锁定 Python 3.12，`uv.lock` 锁定依赖）；
+前端由 **pnpm** 管理。根目录脚本是唯一入口：
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm setup` | `uv sync --frozen` 安装后端依赖 + `pnpm install` 安装前端依赖 |
+| `pnpm dev:api` | `uv run uvicorn app.main:app`（8000 端口） |
+| `pnpm dev:worker` | `uv run arq app.infra.arq.WorkerSettings` 启动 ARQ worker |
+| `pnpm dev:web` | 启动前端 Vite（5173 端口） |
+| `pnpm db:upgrade` / `pnpm db:seed` / `pnpm db:reset` | Alembic 迁移 / 演示种子 / 重置演示数据 |
+| `pnpm openapi` / `pnpm api-types` | 导出 OpenAPI / 生成前端 TS 类型 |
+| `pnpm test:api` / `pnpm test:api:all` | 后端单元测试 / 单元 + 集成 + E2E |
+| `pnpm test:web` / `pnpm e2e` | 前端 Vitest / Playwright |
+| `pnpm build:web` | 前端类型检查 + 生产构建 |
+
 ## 技术路线（设计层面）
 
 - 前端：Vue 3 + TypeScript + Vite + Pinia + Vue Router。

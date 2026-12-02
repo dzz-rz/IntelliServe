@@ -116,7 +116,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["arq", "app.modules.aftersales.worker.WorkerSettings"]
+    command: ["arq", "app.infra.arq.WorkerSettings"]
     env_file:
       - path: .env
         required: false

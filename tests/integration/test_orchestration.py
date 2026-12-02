@@ -231,6 +231,11 @@ async def test_selection_unique_target_creates_return_task(
         user_id, conversation_id, candidate.message_id, "1001:1001-1"
     )
 
+    # 点选后先追加一条回显用户消息，再返回确认卡
+    echo = result.created_messages[0]
+    assert echo.sender_type == "user"
+    assert echo.content_text == "我要退蓝色卫衣"
+
     card = result.created_messages[-1]
     assert card.card_type == "confirm_return"
     assert card.task_id is not None
@@ -580,6 +585,11 @@ async def test_query_candidate_selection_returns_order_card(
     result = await orchestrator.handle_selection(
         user_id, conversation_id, candidate.message_id, row["row_id"]
     )
+
+    # 点选后先追加一条回显用户消息，再返回订单卡
+    echo = result.created_messages[0]
+    assert echo.sender_type == "user"
+    assert echo.content_text == f"查询{row['name']}的订单信息"
 
     order_card = result.created_messages[-1]
     assert order_card.card_type == "order"

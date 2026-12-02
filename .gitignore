@@ -7,7 +7,9 @@
 # 本地工作区与工具状态
 .claude/.worktrees/
 .claude/settings.local.json
+.claude/user.txt
 .superpowers/
+.workbuddy/
 
 # 依赖与构建产物
 node_modules/
