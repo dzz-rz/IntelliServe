@@ -12,7 +12,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql+asyncpg://postgres:root@localhost:5434/postgres"
+    database_url: str = ""
     redis_url: str = "redis://localhost:6379/0"
 
     # Development default only. Production must override via JWT_SECRET (>= 32 bytes).

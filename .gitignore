@@ -2,7 +2,7 @@
 .env
 .env.local
 .env.*.local
-!.env.example
+.env.example
 
 # 本地工作区与工具状态
 .claude/.worktrees/

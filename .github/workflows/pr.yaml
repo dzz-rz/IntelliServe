@@ -1,0 +1,171 @@
+# Workflow 名称，会显示在 GitHub Actions 页面中。
+name: Claude PR Review & Auto PR
+
+# 触发条件：
+# 1. 当有人创建、更新或重新打开 PR 时，自动运行代码审查（不限目标分支）。
+# 2. 当有人在 PR 评论中输入 @claude 时，允许手动重新触发审查。
+# 3. 当 dev 分支有新的推送时，自动检查并创建 dev→main 的发布 PR。
+#    注意：workflow 只负责建 PR，不会自动合并；合并由人在 PR 页面确认后手动完成，
+#    以此保证「合并到 main = 触发 deploy.yaml 上线生产」的时机可控。
+on:
+  pull_request:
+    # opened: 新建 PR
+    # synchronize: PR 源分支有新提交
+    # reopened: 重新打开已关闭的 PR
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    # GitHub 的 PR 评论也属于 issue_comment 事件。
+    # 后面的 job.if 会进一步判断评论是否来自 PR，以及是否包含 @claude。
+    types: [created]
+  push:
+    # dev 分支有新提交时，检查是否需要自动创建 dev→main 的 PR
+    branches: [dev]
+
+# 并发控制：
+# 同一个 PR 的旧审查任务如果还在运行，新任务会取消旧任务。
+# 这样可以避免连续 push 时多个 Claude 审查同时占用额度并重复评论。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+# GITHUB_TOKEN 权限：
+# contents: read 用于 checkout 和读取仓库内容。
+# pull-requests: write 用于读取 PR 信息、diff 等 PR 相关操作。
+# issues: write 用于向 PR 发布评论，因为 PR 评论在 GitHub API 中属于 issue comment。
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  review:
+    # 使用 GitHub 托管的 Ubuntu runner。
+    runs-on: ubuntu-latest
+
+    # Job 运行条件：
+    # - pull_request 事件直接运行。
+    # - issue_comment 事件只在“评论对象是 PR”且评论内容包含 @claude 时运行。
+    if: |
+      github.event_name == 'pull_request' ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        contains(github.event.comment.body, '@claude')
+      )
+
+    steps:
+      # 拉取仓库代码。
+      # fetch-depth: 0 表示拉取完整历史，便于 Claude Code 或后续命令读取更多上下文。
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run Claude Code Review
+        # 显式使用 bash，方便使用 set -euo pipefail、管道和条件判断。
+        shell: bash
+        env:
+          # Anthropic 或兼容代理网关地址，例如第三方中转服务。
+          ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
+          # Claude Code 调用模型需要的 API Key，必须在 GitHub Secrets 中配置。
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 模型名称也放在 Secrets 中，便于以后不改 workflow 就能切换模型。
+          ANTHROPIC_MODEL: ${{ secrets.ANTHROPIC_MODEL }}
+          # gh CLI 会读取 GH_TOKEN，用它访问当前仓库的 PR 和评论接口。
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # -e: 任意命令失败时退出。
+          # -u: 使用未定义变量时报错。
+          # -o pipefail: 管道中任意一段失败，整个管道都视为失败。
+          set -euo pipefail
+
+          # 根据不同事件类型获取 PR 编号：
+          # pull_request 事件里编号在 github.event.pull_request.number。
+          # issue_comment 事件里 PR 评论对应的编号在 github.event.issue.number。
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            PR_NUM="${{ github.event.pull_request.number }}"
+          else
+            PR_NUM="${{ github.event.issue.number }}"
+          fi
+
+          # issue_comment 事件无法在 on: 中过滤目标分支，
+          # 这里不再限制 base 分支，任何 PR 上的 @claude 评论都会触发审查。
+
+          # 临时文件用于保存 Claude Code 的审查结果。
+          # 使用 --body-file 可以避免长文本、换行和特殊字符在 shell 字符串中转义出错。
+          REPORT_FILE="$(mktemp)"
+
+          # 执行流程：
+          # 1. gh pr diff 获取当前 PR 的完整 diff。
+          # 2. 通过管道把 diff 传给 Claude Code。
+          # 3. Claude Code 按提示词生成审查报告。
+          # 4. 如果生成成功，就把报告评论到 PR。
+          # 5. 如果任一步失败，就评论一条失败提示，方便从 PR 页面看到 workflow 异常。
+          if gh pr diff "$PR_NUM" | npx --yes @anthropic-ai/claude-code -p \
+            "请审查以下 PR diff 中的代码变更，重点检查：
+            1. 安全漏洞（SQL 注入、XSS、敏感信息硬编码）
+            2. 未处理的错误情况和边界条件
+            3. 性能问题（N+1 查询、内存泄漏风险）
+
+            输出格式要求：
+            ## 审查报告
+            ### Critical（必须修复）
+            ### Warning（建议修复）
+            ### Suggestion（可选优化）
+
+            如果代码没有问题，请简要说明\"未发现问题\"。" \
+            --model "$ANTHROPIC_MODEL" \
+            --max-turns 10 \
+            --max-budget-usd 1 \
+            --tools "Read,Grep,Glob" \
+            --output-format text > "$REPORT_FILE"; then
+            gh pr comment "$PR_NUM" --body-file "$REPORT_FILE"
+          else
+            gh pr comment "$PR_NUM" --body "## 审查报告
+
+          Claude Code 审查未能生成结果，请检查 workflow 日志。"
+          fi
+  create-pr:
+    # 仅在 dev 分支收到 push 时运行：自动创建（或复用）dev → main 的发布 PR。
+    # 只建 PR、不自动合并；合并动作由人在 PR 页面完成，合并后才会触发 deploy.yaml 上线。
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 自动创建 dev → main 的 PR
+        # PR_TOKEN 为可选的 Personal Access Token：
+        # 若仓库设置里禁止 GitHub Actions 创建 PR，可配置该 Secret 绕过；
+        # 未配置时回退到内置 GITHUB_TOKEN。
+        env:
+          GH_TOKEN: ${{ secrets.PR_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 同一时间只保留一个 dev → main 的未合并 PR；
+          # 已存在时直接跳过，后续 dev 提交会自动追加到该 PR 中。
+          PR_NUM="$(gh pr list --repo "$REPO" --base main --head dev --state open \
+            --json number --jq '.[0].number // empty')"
+
+          if [ -n "$PR_NUM" ]; then
+            echo "已存在 dev → main 的 PR #$PR_NUM，跳过创建。"
+            exit 0
+          fi
+
+          # 用 heredoc 写 PR 描述，避免多行文本在 YAML / shell 中转义出错。
+          BODY="$(cat <<'EOF'
+          ## 发布说明
+
+          本 PR 由 `.github/workflows/pr.yaml` 在 dev 分支推送后自动创建。
+
+          - 源分支：`dev`
+          - 目标分支：`main`
+          - 合并后会自动触发 `deploy.yaml` 部署到生产服务器
+
+          请确认变更内容与 Claude 审查意见后，再手动合并本 PR。
+          EOF
+          )"
+
+          gh pr create --repo "$REPO" --base main --head dev \
+            --title "发布：合并 dev 到 main" \
+            --body "$BODY"
