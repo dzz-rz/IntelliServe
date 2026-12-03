@@ -132,8 +132,11 @@ jobs:
 
     steps:
       - name: 自动创建 dev → main 的 PR
-        # PR_TOKEN 为可选的 Personal Access Token：
-        # 若仓库设置里禁止 GitHub Actions 创建 PR，可配置该 Secret 绕过；
+        # PR_TOKEN 为可选的 Personal Access Token（具备 repo 权限）：
+        # 1. 若仓库设置禁止 GitHub Actions 创建 PR，可配置该 Secret 绕过；
+        # 2. 用内置 GITHUB_TOKEN 创建的 PR 不会触发其他 workflow（GitHub 防止递归触发），
+        #    因此该 PR 上的 Claude 审查不会自动运行，需人工评论 @claude 触发；
+        #    配置 PR_TOKEN 后由该令牌创建 PR，即可正常触发后面的审查 workflow。
         # 未配置时回退到内置 GITHUB_TOKEN。
         env:
           GH_TOKEN: ${{ secrets.PR_TOKEN || github.token }}
