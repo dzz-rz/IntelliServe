@@ -2,7 +2,7 @@
 
 面向已登录顾客的智能客服：在同一个会话页面里完成商品咨询、订单查询与售后办理。售后是既有子域；本期新增商品咨询（售前 + 售后商品信息、RAG 检索、商品卡与售后衔接）。
 
-> 当前阶段：**设计与文档完成，尚未编写业务代码**。仓库按前后端拆分：后端全部在 `backend/`（`app/`、`alembic/`、`tests/`、`scripts/`、`data/`，依赖清单 `pyproject.toml` / `uv.lock` 也在 `backend/`），前端全部在 `frontend/`（`web/`、`packages/api-types`、`prototype/`）；仓库根目录只保留 `docker-compose.yml`、`.env` / `.env.example`、`docs/`、部署脚本与 README。
+> 当前阶段：**设计与文档完成，尚未编写业务代码**。仓库按前后端拆分：后端全部在 `backend/`（`app/`、`alembic/`、`tests/`、`scripts/`、`data/`，依赖与容器编排 `pyproject.toml` / `uv.lock` / `docker-compose.yml` / `.env` 也都在 `backend/`），前端全部在 `frontend/`（`web/`、`packages/api-types`、`prototype/`）；仓库根目录只保留 `frontend/`、`backend/`、`docs/`、部署脚本与 README。
 
 ## 文档索引
 
@@ -45,12 +45,14 @@
 
 ## 开发命令（uv + pnpm）
 
-仓库按前后端拆分：后端全部在 `backend/`，由 **uv** 管理（`backend/.python-version` 锁定 Python 3.12，`backend/uv.lock` 锁定依赖）；前端全部在 `frontend/`，由 **pnpm** 管理（`frontend/pnpm-workspace.yaml`、`frontend/pnpm-lock.yaml`）。`docker compose` 命令在仓库根目录执行；`.env` 统一放在根目录，由 compose 与后端共用（后端按仓库根路径读取）。
+仓库按前后端拆分：后端全部在 `backend/`，由 **uv** 管理（`backend/.python-version` 锁定 Python 3.12，`backend/uv.lock` 锁定依赖）；前端全部在 `frontend/`，由 **pnpm** 管理（`frontend/pnpm-workspace.yaml`、`frontend/pnpm-lock.yaml`）。`docker compose` 命令也在 `backend/` 下执行（compose 文件与 `.env` 同在该目录，compose 会自动读取）。
 
-### 后端（在 `backend/` 下执行）
+### 后端与本地依赖（在 `backend/` 下执行）
 
 | 命令 | 作用 |
 |---|---|
+| `docker compose up -d postgres redis` | 启动本地数据库与缓存依赖 |
+| `docker compose up -d etcd minio milvus` | 启动检索依赖（商品咨询阶段） |
 | `uv sync --frozen` | 安装后端依赖 |
 | `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` | 启动 API（8000 端口） |
 | `uv run arq app.infra.arq.WorkerSettings` | 启动 ARQ worker |

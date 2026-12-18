@@ -1,0 +1,12 @@
+# 后端作为 Docker 构建上下文（backend/）时，排除本机环境变量与缓存，
+# 避免密钥进入构建上下文或被误 COPY 进镜像层。
+.env
+.env.local
+.env.*.local
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
