@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
  * Playwright 冒烟测试配置。
  *
  * 前置条件（与实施计划 Task 15 一致）：
- * 1. docker compose up -d postgres redis，且已执行 alembic upgrade head + scripts/seed.py；
+ * 1. docker compose up -d postgres redis，且已执行 alembic upgrade head + backend/scripts/seed.py；
  * 2. 若 API 未在 8000 端口运行，Playwright 会自动以 `uv run` 拉起。
  */
 export default defineConfig({

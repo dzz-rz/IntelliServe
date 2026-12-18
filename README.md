@@ -2,7 +2,7 @@
 
 面向已登录顾客的智能客服：在同一个会话页面里完成商品咨询、订单查询与售后办理。售后是既有子域；本期新增商品咨询（售前 + 售后商品信息、RAG 检索、商品卡与售后衔接）。
 
-> 当前阶段：**设计与文档完成，尚未编写业务代码**。仓库按前后端拆分：后端在根目录 `app/`（`pyproject.toml`、`tests/`、`scripts/` 同处根目录），前端全部在 `frontend/`（`web/`、`packages/api-types`、`prototype/`）；现有售后只有设计文档、SQL schema、纯前端原型与种子数据。
+> 当前阶段：**设计与文档完成，尚未编写业务代码**。仓库按前后端拆分：后端全部在 `backend/`（`app/`、`alembic/`、`tests/`、`scripts/`、`data/`，依赖清单 `pyproject.toml` / `uv.lock` 也在 `backend/`），前端全部在 `frontend/`（`web/`、`packages/api-types`、`prototype/`）；仓库根目录只保留 `docker-compose.yml`、`.env` / `.env.example`、`docs/`、部署脚本与 README。
 
 ## 文档索引
 
@@ -39,15 +39,15 @@
 | `docs/资料库.pdf` | 商品知识语料（17 页，12 个商品；示例资料） |
 | `docs/资料库.html` | 资料库可编辑源文件 |
 | `frontend/prototype/` | 售后对话纯前端原型（v0.8，13 个演示场景） |
-| `data/mock-orders.json` | 售后演示订单 |
-| `data/mock-products.json`（规划） | 商品目录种子，待实施阶段生成 |
-| `scripts/sql/schema.sql` | 售后基线建表脚本；商品/知识表待同步 |
+| `backend/data/mock-orders.json` | 售后演示订单 |
+| `backend/data/mock-products.json`（规划） | 商品目录种子，待实施阶段生成 |
+| `backend/scripts/sql/schema.sql` | 售后基线建表脚本；商品/知识表待同步 |
 
 ## 开发命令（uv + pnpm）
 
-仓库按前后端拆分：后端在根目录，由 **uv** 管理（`.python-version` 锁定 Python 3.12，`uv.lock` 锁定依赖）；前端全部在 `frontend/`，由 **pnpm** 管理（`frontend/pnpm-workspace.yaml`、`frontend/pnpm-lock.yaml`）。
+仓库按前后端拆分：后端全部在 `backend/`，由 **uv** 管理（`backend/.python-version` 锁定 Python 3.12，`backend/uv.lock` 锁定依赖）；前端全部在 `frontend/`，由 **pnpm** 管理（`frontend/pnpm-workspace.yaml`、`frontend/pnpm-lock.yaml`）。`docker compose` 命令在仓库根目录执行；`.env` 统一放在根目录，由 compose 与后端共用（后端按仓库根路径读取）。
 
-### 后端（在仓库根目录执行）
+### 后端（在 `backend/` 下执行）
 
 | 命令 | 作用 |
 |---|---|
@@ -56,7 +56,7 @@
 | `uv run arq app.infra.arq.WorkerSettings` | 启动 ARQ worker |
 | `uv run alembic upgrade head` | 执行数据库迁移 |
 | `uv run python scripts/seed.py` / `uv run python scripts/reset_demo.py` | 演示种子 / 重置演示数据 |
-| `uv run python scripts/export_openapi.py` | 导出 OpenAPI 到根目录 `openapi.json` |
+| `uv run python scripts/export_openapi.py` | 导出 OpenAPI 到 `backend/openapi.json` |
 | `uv run pytest tests/unit -v` | 后端单元测试 |
 | `uv run pytest tests/unit && uv run pytest tests/integration tests/e2e -m integration -v` | 后端单元 + 集成 + E2E |
 
@@ -69,7 +69,7 @@
 | `pnpm build` | 类型检查 + 生产构建 |
 | `pnpm test` | 前端 Vitest |
 | `pnpm e2e` | 前端 Playwright |
-| `pnpm api-types` | 调用根目录后端导出 OpenAPI，并生成前端 TS 类型 |
+| `pnpm api-types` | 调用 `backend/` 后端导出 OpenAPI，并生成前端 TS 类型 |
 
 ## 技术路线（设计层面）
 

@@ -23,7 +23,7 @@
 frontend/prototype/
 ├── index.html            登录页 + 三栏工作区
 ├── css/styles.css        视觉、三栏布局、断点
-├── js/data.js            2 个用户 + 10 笔模拟订单（字段与 data/mock-orders.json 一致；原型用 emoji，省略 image）
+├── js/data.js            2 个用户 + 10 笔模拟订单（字段与 backend/data/mock-orders.json 一致；原型用 emoji，省略 image）
 ├── js/engine.js          纯逻辑：意图 / 定位 / 品类 / 资格判断
 ├── js/store.js           localStorage：用户 / 会话 / 消息 / 任务 / 售后状态
 ├── js/scenarios.js       13 个演示场景（带账号归属）

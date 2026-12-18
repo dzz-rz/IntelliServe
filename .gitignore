@@ -36,6 +36,6 @@ tmp/
 Thumbs.db
 desktop.ini
 
-# 本地数据落盘
-data/*.db
-data/*.sqlite
+# 本地数据落盘（后端种子数据目录在 backend/data）
+backend/data/*.db
+backend/data/*.sqlite

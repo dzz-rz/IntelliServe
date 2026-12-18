@@ -1,7 +1,7 @@
 /* 种子数据与场景归属断言，直接运行：node frontend/prototype/tests/data.test.js */
 const data = require('../js/data.js');
 const scenarios = require('../js/scenarios.js');
-const jsonData = require('../../../data/mock-orders.json');
+const jsonData = require('../../../backend/data/mock-orders.json');
 
 let passed = 0;
 const failures = [];
@@ -31,7 +31,7 @@ check('场景数 13', scenarios.length, 13);
 check('U10001 场景', scenarios.filter((s) => s.user_id === 'U10001').map((s) => s.no), [1, 2, 3, 4, 6, 11, 12, 13]);
 check('U10002 场景', scenarios.filter((s) => s.user_id === 'U10002').map((s) => s.no), [5, 7, 8, 9, 10]);
 
-// data.js 与 data/mock-orders.json 同步（原型用 emoji，省略 image 字段）
+// data.js 与 backend/data/mock-orders.json 同步（原型用 emoji，省略 image 字段）
 function withoutImages(orders) {
   return orders.map((o) => ({
     ...o,

@@ -3,7 +3,7 @@
  *
  * 前置条件：
  * - postgres + redis 已启动（docker compose up -d postgres redis）；
- * - 已执行 alembic upgrade head 与 scripts/seed.py（demo1/demo2 + 10 笔订单）；
+ * - 已执行 alembic upgrade head 与 backend/scripts/seed.py（demo1/demo2 + 10 笔订单）；
  * - API（8000）与前端 dev server（5173）由 playwright.config.ts webServer 自动拉起。
  */
 import { expect, test, type Page } from "@playwright/test";

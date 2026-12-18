@@ -1,13 +1,22 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# 仓库根目录：`.env` 统一放在根目录，由 docker compose 与本地后端共用，
+# 因此这里用基于本文件位置的绝对路径读取，避免因进程工作目录不同而读不到。
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables / `.env`."""
+    """应用配置：从环境变量与仓库根目录 `.env` 读取。
+
+    字段均为 pydantic-settings 自动映射的环境变量（小写字段名对应大写变量名）；
+    环境变量优先级高于 `.env`，容器内通过 compose 的 env_file 注入。
+    """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=REPO_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -46,4 +55,9 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """返回进程内缓存的配置实例。
+
+    返回:
+        Settings: 从环境变量与仓库根目录 `.env` 解析出的配置对象；同一进程内只构建一次。
+    """
     return Settings()

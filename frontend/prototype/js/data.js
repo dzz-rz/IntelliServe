@@ -1,5 +1,5 @@
 /**
- * 演示数据：与 data/mock-orders.json 保持一致，
+ * 演示数据：与 backend/data/mock-orders.json 保持一致，
  * 内联为 JS 是为了让 index.html 双击（file://）也能直接跑。
  *
  * 账号密码仅用于原型演示，真实实现应为 argon2id 哈希 + 服务端会话。
