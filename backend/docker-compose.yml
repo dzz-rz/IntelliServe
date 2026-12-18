@@ -1,5 +1,15 @@
 name: smart-customer-service
 
+# 应用服务共用：构建上下文为 backend/ 自身；容器内用 compose 服务名访问依赖，
+# 覆盖 `.env` 中面向宿主机（localhost:5434 / 6379）的连接串。
+x-app-build: &app-build
+  context: .
+  dockerfile: Dockerfile
+
+x-app-environment: &app-environment
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-root}@postgres:5432/${POSTGRES_DB:-postgres}
+  REDIS_URL: redis://redis:6379/0
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -100,34 +110,83 @@ services:
       retries: 5
       start_period: 90s
 
-  # ===== 应用服务（占位，待 Dockerfile 落地后启用构建） =====
-  # 本 compose 文件位于 backend/，应用服务的构建上下文即 backend/ 自身，Dockerfile 也放在 backend/。
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+  # ===== 应用服务 =====
+  # 一次性初始化任务：等 PostgreSQL 健康后执行 Alembic 迁移并写入演示种子
+  # （种子脚本幂等），完成后 api/worker 才启动。
+  migrate:
+    build: *app-build
+    image: scs-api:local
+    command: ["sh", "-c", "alembic upgrade head && python scripts/seed.py"]
     env_file:
       - path: .env
         required: false
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    # 镜像健康检查探测 8000 端口，一次性任务不提供 HTTP，必须关闭。
+    healthcheck:
+      disable: true
+
+  api:
+    build: *app-build
+    image: scs-api:local
+    restart: unless-stopped
+    command:
+      - "uvicorn"
+      - "app.main:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+      - "--proxy-headers"
+      - "--forwarded-allow-ips"
+      - "*"
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
     ports:
       - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: *app-build
+    image: scs-api:local
+    restart: unless-stopped
     command: ["arq", "app.infra.arq.WorkerSettings"]
     env_file:
       - path: .env
         required: false
+    environment: *app-environment
+    # 镜像健康检查探测 8000 端口；worker 不提供 HTTP，必须关闭。
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build:
-      context: ../frontend/web
-      dockerfile: Dockerfile
+      context: ../frontend
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   postgres_data:

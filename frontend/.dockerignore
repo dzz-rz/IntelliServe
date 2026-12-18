@@ -1,0 +1,10 @@
+# 前端构建上下文过滤（构建上下文为 frontend/）
+**/node_modules
+**/dist
+**/.vite
+**/*.log
+**/.DS_Store
+**/playwright-report
+**/test-results
+prototype
+scripts
