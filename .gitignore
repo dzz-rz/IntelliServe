@@ -1,8 +1,17 @@
 # 环境变量与密钥
+# 真实环境变量文件一律不提交；.env.example 是可提交的模板（backend/.env.example 已在库中）
 .env
 .env.local
 .env.*.local
-.env.example
+# 证书、私钥、SSH 密钥
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
 
 # 本地工作区与工具状态
 .claude/.worktrees/
@@ -18,24 +27,63 @@ node_modules/
 venv/
 __pycache__/
 *.py[cod]
+*.egg
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
 dist/
 build/
-target/
-*.egg-info/
+out/
+*.tsbuildinfo
+
+# Python 工具缓存（各工具自带的 .gitignore 只对当前机器有效，这里显式声明以便换机/换库）
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.pyright/
+.hypothesis/
+.tox/
+.nox/
+
+# 测试覆盖率与前端测试产物
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.eslintcache
+.vite/
+.turbo/
+playwright-report/
+blob-report/
+test-results/
 
 # 日志与临时文件
 *.log
 logs/
 tmp/
 .cache/
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
 
 # 编辑器与系统文件
 .idea/
 .vscode/
 .DS_Store
+ehthumbs.db
 Thumbs.db
 desktop.ini
+$RECYCLE.BIN/
+.Spotlight-V100/
+.Trashes/
 
 # 本地数据落盘（后端种子数据目录在 backend/data）
 backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+backend/data/*.db-journal
 backend/data/*.sqlite
+backend/data/*.sqlite3
+*.sqlite3
